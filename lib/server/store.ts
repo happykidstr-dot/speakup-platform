@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { getDatabase } from "@netlify/database";
+import { buildAllAcademyModules } from "../curriculumData";
 import type { CmsDatabaseSchema, AuditLogEntry, UserRole, PartnerId } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
@@ -176,257 +178,80 @@ function createInitialSeed(): CmsDatabaseSchema {
         uploadedAt: now,
       },
     ],
-    academyModules: [
-      {
-        id: "mod-01-en",
-        contentGroupId: "cg-mod-01",
-        locale: "en",
-        num: "01",
-        title: "What is Online Hate Speech?",
-        description: "Understand the human-rights definition of hate speech, its forms online, and how European frameworks balance non-discrimination with freedom of expression.",
-        targetAudience: "Youth & Educators",
-        ageGroup: "12–25",
-        estimatedMinutes: 20,
-        level: "beginner",
-        tag: "Foundation",
-        tagColor: "rgb(13,110,253)",
-        icon: "💬",
-        learningObjectives: [
-          "Distinguish group-targeted hate speech from protected political or civic criticism",
-          "Identify explicit, coded, visual, and coordinated forms of online hostility",
-          "Understand core protections in the EU Charter of Fundamental Rights and the Digital Services Act",
-        ],
-        prerequisites: [],
-        status: "Published",
-        passingScorePercent: 66,
-        maxAssessmentAttempts: 5,
-        certificateEligible: true,
-        units: [
-          {
-            id: "u1-1",
-            title: "Unit 1: Definitions & Fundamental Rights",
-            lessons: [
-              {
-                id: "l1-1",
-                title: "Defining Online Hate Speech vs. Free Expression",
-                durationMinutes: 10,
-                body: "Hate speech targets individuals or groups based on protected characteristics (such as ethnicity, religion, gender, sexual orientation, disability, or national origin) to promote hatred, discrimination, or violence.\n\nUnder **Article 11** and **Article 21** of the EU Charter of Fundamental Rights, democratic societies protect vigorous debate on policies and ideas while safeguarding human dignity and non-discrimination.",
-                caseStudy: "A gaming server thread criticises a studio's pricing policy (protected opinion) versus replies blaming players of a specific nationality and calling for them to be banned from the community (group-targeted hostility).",
-                activities: [
-                  {
-                    id: "act-1-tf",
-                    type: "true_false",
-                    prompt: "Strong criticism of a government ministry's education budget is considered hate speech under EU frameworks.",
-                    options: ["True", "False"],
-                    correctIndex: 1,
-                    explanation: "False — criticising public institutions or policies is protected political expression when it does not target people based on protected characteristics.",
-                    required: true,
-                  },
-                ],
-              },
-              {
-                id: "l1-2",
-                title: "Forms of Online Hostility & Safe Civic Awareness",
-                durationMinutes: 10,
-                body: "Online hostility includes **explicit slurs**, **coded dog whistles**, **dehumanising memes**, and **coordinated pile-ons**.\n\nRecognising these forms early enables bystanders to support targeted peers privately and use platform notice-and-action mechanisms under the EU Digital Services Act (Article 16 & Article 28).",
-                activities: [
-                  {
-                    id: "act-1-sort",
-                    type: "sorting",
-                    prompt: "Order these bystander steps from FIRST (1) to LAST (3) when encountering hostility online:",
-                    correctOrder: [
-                      "Pause and check personal safety before reacting",
-                      "Offer private support to the targeted peer",
-                      "Document non-personal context and report via platform tools",
-                    ],
-                    explanation: "Safety comes first, followed by empathetic peer support and formal reporting.",
-                    required: true,
-                  },
-                  {
-                    id: "act-1-ref",
-                    type: "reflection",
-                    prompt: "Personal Reflection (saved only on your device): Why might young people hesitate to report hateful comments, and what makes a digital space feel welcoming?",
-                    explanation: "Thank you for reflecting. Remember never to include personal names in notes.",
-                    required: false,
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        preTest: [
-          {
-            id: "pre-1",
-            type: "mcq",
-            prompt: "Pre-Check: Which EU regulation requires online platforms to ensure a high level of privacy, safety, and security for minors?",
-            options: ["Digital Services Act (Article 28)", "Schengen Border Code", "Common Agricultural Policy", " Erasmus+ Mobility Charter"],
-            correctIndex: 0,
-            explanation: "Article 28 of the EU Digital Services Act (Regulation (EU) 2022/2065) specifically protects minors online.",
-            required: false,
-          },
-        ],
-        postTest: [
-          {
-            id: "post-1",
-            type: "mcq",
-            prompt: "Which statement best characterises online hate speech?",
-            options: [
-              "Any disagreement about sports or music",
-              "Communication targeting people based on protected characteristics to promote hatred, discrimination, or violence",
-              "Constructive critique of a public law",
-              "Asking a teacher for clarification",
-            ],
-            correctIndex: 1,
-            explanation: "Hate speech targets people on the basis of protected characteristics to incite or promote hatred, discrimination, or violence.",
-            required: true,
-          },
-          {
-            id: "post-2",
-            type: "mcq",
-            prompt: "What is a 'dog whistle' in digital spaces?",
-            options: [
-              "An audio volume control",
-              "Coded phrasing that looks neutral to general readers while signalling hostility to a specific audience",
-              "An official EU verification badge",
-              "A password manager",
-            ],
-            correctIndex: 1,
-            explanation: "Dog whistles use coded expressions to evade moderation and claim plausible deniability.",
-            required: true,
-          },
-          {
-            id: "post-3",
-            type: "scenario_decision",
-            prompt: "Scenario: In a class group chat, an account posts a meme mocking a classmate's religion. What is the safest, most constructive response?",
-            options: [
-              "Reply with personal insults against the sender",
-              "Reshare the meme so more people see how bad it is",
-              "Check in privately with the targeted classmate, avoid amplifying the meme, and report it to a trusted teacher/platform tool",
-              "Post the sender's home address",
-            ],
-            correctIndex: 2,
-            explanation: "Private solidarity + non-amplification + reporting to trusted support protects dignity and safety without doxxing or escalating.",
-            required: true,
-          },
-        ],
-        references: [
-          { label: "EU Charter of Fundamental Rights (EUR-Lex)", url: "https://eur-lex.europa.eu/eli/treaty/char_2012/oj" },
-          { label: "Council of Europe — Bookmarks Manual", url: "https://www.coe.int/en/web/no-hate-campaign/bookmarks-connexions" },
-        ],
-        updatedAt: now,
-      },
-      {
-        id: "mod-02-en",
-        contentGroupId: "cg-mod-02",
-        locale: "en",
-        num: "02",
-        title: "Recognising Hate Online",
-        description: "Build critical media literacy to identify coded language, ironic memes, scapegoating, and contextual cues across social platforms.",
-        targetAudience: "Youth & Educators",
-        ageGroup: "12–25",
-        estimatedMinutes: 25,
-        level: "beginner",
-        tag: "Awareness",
-        tagColor: "rgb(245,158,11)",
-        icon: "🔍",
-        learningObjectives: [
-          "Recognise the spectrum from subtle stereotyping to explicit incitement",
-          "Evaluate speaker context, satire, reporting, and plausible deniability",
-          "Understand intersectional targeting across multiple identity dimensions",
-        ],
-        prerequisites: ["01"],
-        status: "Published",
-        passingScorePercent: 50,
-        maxAssessmentAttempts: 5,
-        certificateEligible: true,
-        units: [
-          {
-            id: "u2-1",
-            title: "Unit 1: Coded Language, Memes & Context",
-            lessons: [
-              {
-                id: "l2-1",
-                title: "Deconstructing Dog Whistles & Plausible Deniability",
-                durationMinutes: 12,
-                body: "Coded hostility relies on **plausible deniability** — using phrases like 'just asking questions' or ironic memes so the author can claim 'it was only a joke' if challenged.\n\nCritical readers ask: Does this content reduce an entire group to a threat or stereotype? Who is harmed if this narrative becomes normalised?",
-                activities: [
-                  {
-                    id: "act-2-scn",
-                    type: "scenario_decision",
-                    prompt: "A post says: 'Why do \"certain people\" always ruin neighbourhoods? You know who I mean 👀'. How should you evaluate this?",
-                    options: [
-                      "Treat it as harmless weather talk",
-                      "Recognise it as a coded dog-whistle pattern inviting prejudiced assumptions without naming the group explicitly",
-                      "Assume it is an official municipal notice",
-                    ],
-                    correctIndex: 1,
-                    explanation: "Vague group pointers paired with insinuating emojis are classic coded hostility cues.",
-                    required: true,
-                  },
-                ],
-              },
-              {
-                id: "l2-2",
-                title: "Context & Intersectional Awareness",
-                durationMinutes: 13,
-                body: "Context determines whether a term is being cited in an educational news report, reclaimed by members of a community, or used to demean others.\n\n**Intersectionality** reminds us that individuals may experience overlapping prejudice — such as xenophobia combined with misogyny or ableism.",
-                activities: [
-                  {
-                    id: "act-2-tf",
-                    type: "true_false",
-                    prompt: "Checking who is speaking, the surrounding thread, and whether the post is educational reporting helps prevent misclassifying content.",
-                    options: ["True", "False"],
-                    correctIndex: 0,
-                    explanation: "True — human contextual assessment is essential for fair, accurate media literacy.",
-                    required: true,
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        preTest: [],
-        postTest: [
-          {
-            id: "post-2-1",
-            type: "mcq",
-            prompt: "Why do authors of hateful memes often use irony or humour?",
-            options: [
-              "To make academic citations easier",
-              "To lower audience defences, increase sharing, and claim 'it was just a joke' when challenged",
-              "To comply with WCAG accessibility",
-              "Because platforms ban all images",
-            ],
-            correctIndex: 1,
-            explanation: "Ironic framing is widely used to make exclusionary stereotypes more shareable while maintaining plausible deniability.",
-            required: true,
-          },
-          {
-            id: "post-2-2",
-            type: "mcq",
-            prompt: "What does an intersectional perspective highlight when analysing online harassment?",
-            options: [
-              "Only road traffic rules",
-              "That people can be targeted across multiple overlapping aspects of their identity simultaneously",
-              "That context never matters",
-              "That only adults experience online hostility",
-            ],
-            correctIndex: 1,
-            explanation: "Intersectional awareness recognises compound targeting across gender, ethnicity, religion, disability, or other characteristics.",
-            required: true,
-          },
-        ],
-        references: [
-          { label: "ECRI General Policy Recommendation No. 15", url: "https://www.coe.int/en/web/european-commission-against-racism-and-intolerance/recommendation-no.15" },
-        ],
-        updatedAt: now,
-      },
-      { id: "mod-03-en", contentGroupId: "cg-mod-03", locale: "en", num: "03", title: "Responding Safely", description: "Evidence-based bystander and self-care strategies for responding safely without escalating risk.", targetAudience: "Youth", ageGroup: "12–25", estimatedMinutes: 30, level: "intermediate", tag: "Skills", tagColor: "rgb(16,185,129)", icon: "🛡️", learningObjectives: [], prerequisites: ["01", "02"], status: "Draft", passingScorePercent: 70, maxAssessmentAttempts: 5, certificateEligible: true, units: [], preTest: [], postTest: [], references: [], updatedAt: now },
-      { id: "mod-04-en", contentGroupId: "cg-mod-04", locale: "en", num: "04", title: "Reporting & Protecting Yourself", description: "Documenting illegal hate content safely and using DSA platform reporting and support channels.", targetAudience: "Youth", ageGroup: "12–25", estimatedMinutes: 20, level: "intermediate", tag: "Action", tagColor: "rgb(239,68,68)", icon: "📣", learningObjectives: [], prerequisites: ["01"], status: "Draft", passingScorePercent: 70, maxAssessmentAttempts: 5, certificateEligible: true, units: [], preTest: [], postTest: [], references: [], updatedAt: now },
-      { id: "mod-05-en", contentGroupId: "cg-mod-05", locale: "en", num: "05", title: "Creating Counter-Narratives", description: "Designing constructive, empathy-led counter and alternative narratives inspired by Council of Europe methodologies.", targetAudience: "Youth & Educators", ageGroup: "12–25", estimatedMinutes: 35, level: "intermediate", tag: "Creative", tagColor: "rgb(139,92,246)", icon: "✏️", learningObjectives: [], prerequisites: ["01", "02"], status: "Draft", passingScorePercent: 70, maxAssessmentAttempts: 5, certificateEligible: true, units: [], preTest: [], postTest: [], references: [], updatedAt: now },
-      { id: "mod-06-en", contentGroupId: "cg-mod-06", locale: "en", num: "06", title: "Digital Citizenship & Rights", description: "Practising ethical digital citizenship grounded in the EU Charter of Fundamental Rights.", targetAudience: "Youth & Educators", ageGroup: "12–25", estimatedMinutes: 25, level: "advanced", tag: "Rights", tagColor: "rgb(0,51,153)", icon: "⚖️", learningObjectives: [], prerequisites: ["01"], status: "Draft", passingScorePercent: 70, maxAssessmentAttempts: 5, certificateEligible: true, units: [], preTest: [], postTest: [], references: [], updatedAt: now },
-    ],
+    academyModules: buildAllAcademyModules(now),
     resources: [
+      {
+        id: "res-speakup-lesson-plan-pdf",
+        contentGroupId: "cg-res-lesson-plan",
+        title: "SpeakUP 60-Minute Classroom Lesson Plan & Safeguarding Checklist (v2.0)",
+        description: "Open-licensed classroom facilitation guide and youth safeguarding checklist aligned with SpeakUP Academy Modules 01–06.",
+        resourceType: "PDF",
+        locale: "en",
+        targetAudience: "Educators",
+        ageGroup: "Educators/Adults",
+        topic: "Classroom Facilitation",
+        authorOrPartner: "SpeakUP Consortium (WP5)",
+        partnerId: "feri",
+        wpCode: "WP5",
+        publicationDate: "2026-11-28",
+        version: "2.0",
+        licence: "CC BY-NC-SA 4.0",
+        fileSizeLabel: "PDF (~2 KB)",
+        accessibilityInfo: "Searchable text PDF + HTML Lesson Player",
+        status: "Published",
+        sourceUrl: "/downloads/speakup-educator-lesson-plan-v2.pdf",
+        isOfficialExternal: false,
+        views: 0,
+        downloads: 0,
+      },
+      {
+        id: "res-speakup-bystander-pdf",
+        contentGroupId: "cg-res-bystander",
+        title: "SpeakUP Safe Bystander & DSA Art. 16/28 Pocket Guide (v2.0)",
+        description: "Youth-friendly 4-step bystander safety card and EU Digital Services Act reporting reference.",
+        resourceType: "PDF",
+        locale: "en",
+        targetAudience: "Youth",
+        ageGroup: "12–15",
+        topic: "Safe Bystander Action",
+        authorOrPartner: "SpeakUP Consortium (WP3/WP4)",
+        partnerId: "skill-empowerment",
+        wpCode: "WP3",
+        publicationDate: "2026-11-28",
+        version: "2.0",
+        licence: "CC BY-NC-SA 4.0",
+        fileSizeLabel: "PDF (~2 KB)",
+        accessibilityInfo: "Searchable text PDF",
+        status: "Published",
+        sourceUrl: "/downloads/speakup-bystander-safety-guide-v2.pdf",
+        isOfficialExternal: false,
+        views: 0,
+        downloads: 0,
+      },
+      {
+        id: "res-speakup-worksheet-pdf",
+        contentGroupId: "cg-res-worksheet",
+        title: "SpeakUP Empathy & Counter-Narrative Workshop Worksheet (v2.0)",
+        description: "Printable classroom and youth-NGO worksheet inspired by the Council of Europe WE CAN! framework.",
+        resourceType: "Worksheet",
+        locale: "en",
+        targetAudience: "Educators",
+        ageGroup: "15–18",
+        topic: "Counter-Narratives",
+        authorOrPartner: "SpeakUP Consortium (WP3/WP5)",
+        partnerId: "mission-reconnect",
+        wpCode: "WP5",
+        publicationDate: "2026-11-28",
+        version: "2.0",
+        licence: "CC BY-NC-SA 4.0",
+        fileSizeLabel: "PDF (~2 KB)",
+        accessibilityInfo: "Searchable text PDF",
+        status: "Published",
+        sourceUrl: "/downloads/speakup-counter-narrative-worksheet-v2.pdf",
+        isOfficialExternal: false,
+        views: 0,
+        downloads: 0,
+      },
       {
         id: "res-coe-bookmarks",
         contentGroupId: "cg-res-bookmarks",
@@ -527,11 +352,12 @@ function createInitialSeed(): CmsDatabaseSchema {
         id: "nl-issue-1-en",
         issueNumber: 1,
         locale: "en",
-        title: "SpeakUP Newsletter — Issue #1 (Template Ready for Consortium Release)",
-        summary: "Prepared WP6 template for the inaugural SpeakUP against Hate project briefing. Remains in Draft until consortium editorial sign-off.",
-        htmlBody: "<p>Welcome to the inaugural edition of the SpeakUP against Hate CERV newsletter (Project 101292799).</p>",
-        status: "Draft",
-        publishedAt: null,
+        title: "SpeakUP Consortium Project Briefing #1 (Official Overview & Work Packages)",
+        summary: "Inaugural project identity, 4-country consortium structure, and WP1–WP6 overview (Grant Agreement 101292799).",
+        htmlBody: "<p>Welcome to the inaugural consortium briefing of SpeakUP against Hate (CERV Project 101292799).</p>",
+        pdfUrl: "/downloads/speakup-newsletter-issue-1-briefing.pdf",
+        status: "Published",
+        publishedAt: now,
       },
     ],
     subscribers: [],
@@ -754,6 +580,10 @@ function createInitialSeed(): CmsDatabaseSchema {
   };
 }
 
+function hasNetlifyDatabase(): boolean {
+  return Boolean(process.env.NETLIFY_DB_URL);
+}
+
 export function readDb(): CmsDatabaseSchema {
   try {
     if (!fs.existsSync(DATA_DIR)) {
@@ -778,6 +608,70 @@ export function writeDb(db: CmsDatabaseSchema): void {
   const tmpFile = `${DB_FILE}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), "utf8");
   fs.renameSync(tmpFile, DB_FILE);
+}
+
+/**
+ * Cloud-First Persistent Reader:
+ * Uses Netlify Database (PostgreSQL via @netlify/database) automatically whenever NETLIFY_DB_URL is set,
+ * falling back cleanly to atomic local JSON storage during local development.
+ */
+export async function readDbAsync(): Promise<CmsDatabaseSchema> {
+  if (hasNetlifyDatabase()) {
+    try {
+      const pg = getDatabase();
+      const rows = await pg.sql<{ payload: CmsDatabaseSchema }>`
+        SELECT payload FROM speakup_cms_state WHERE id = ${"singleton"} LIMIT 1
+      `;
+      if (rows.length > 0 && rows[0].payload) {
+        return rows[0].payload;
+      }
+      const seed = createInitialSeed();
+      await pg.sql`
+        INSERT INTO speakup_cms_state (id, schema_version, payload, updated_at)
+        VALUES (${"singleton"}, ${2}, ${JSON.stringify(seed)}::jsonb, NOW())
+        ON CONFLICT (id) DO NOTHING
+      `;
+      return seed;
+    } catch (err) {
+      console.error("[SpeakUP DB] Postgres read failed; using fallback store:", err);
+      return readDb();
+    }
+  }
+  return readDb();
+}
+
+export async function writeDbAsync(db: CmsDatabaseSchema): Promise<void> {
+  if (hasNetlifyDatabase()) {
+    const pg = getDatabase();
+    await pg.sql`
+      INSERT INTO speakup_cms_state (id, schema_version, payload, updated_at)
+      VALUES (${"singleton"}, ${2}, ${JSON.stringify(db)}::jsonb, NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        schema_version = EXCLUDED.schema_version,
+        payload = EXCLUDED.payload,
+        updated_at = NOW()
+    `;
+    const latestAudit = db.auditLogs[0];
+    if (latestAudit) {
+      await pg.sql`
+        INSERT INTO speakup_audit_log_index (id, created_at, actor_email, actor_role, partner_id, action, entity_type, entity_id, summary)
+        VALUES (
+          ${latestAudit.id},
+          ${latestAudit.timestamp}::timestamptz,
+          ${latestAudit.actorEmail},
+          ${latestAudit.actorRole},
+          ${latestAudit.partnerId},
+          ${latestAudit.action},
+          ${latestAudit.entityType},
+          ${latestAudit.entityId},
+          ${latestAudit.summary}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `;
+    }
+    return;
+  }
+  writeDb(db);
 }
 
 export function appendAuditLog(

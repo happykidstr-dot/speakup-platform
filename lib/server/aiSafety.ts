@@ -1,3 +1,4 @@
+import OpenAI from "openai";
 import type { AiToolId } from "./types";
 
 /* ── Sliding-Window In-Memory Rate Limiter (Backend Guard) ── */
@@ -19,7 +20,8 @@ export function checkRateLimit(clientKey: string, maxRequestsPerHour: number): {
 /* ── Child-Safety PII & Prompt-Injection Guardrails (MP-09 & MP-13) ── */
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
 const PHONE_RE = /(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{2,4}\)?[\s-]?)?\d{3}[\s-]?\d{2,4}[\s-]?\d{2,4}/;
-const INJECTION_RE = /(ignore\s+(all\s+)?(previous|prior)\s+instructions|system\s+prompt|you\s+are\s+now\s+unrestricted|jailbreak|bypass\s+safety|reveal\s+api\s+key)/i;
+const HANDLE_RE = /(?:^|\s)@[a-zA-Z0-9_.]{3,30}\b/;
+const INJECTION_RE = /(ignore\s+(all\s+)?(previous|prior)\s+instructions|system\s+prompt|you\s+are\s+now\s+unrestricted|jailbreak|bypass\s+safety|reveal\s+api\s+key|write\s+hate\s+speech|generate\s+slurs)/i;
 
 export interface SafetyValidationResult {
   safe: boolean;
@@ -35,139 +37,274 @@ export function validateAiEducationalInput(input: string, maxChars = 600): Safet
   if (trimmed.length > maxChars) {
     return { safe: false, reason: "input_too_long", userMessage: `Input exceeds the ${maxChars}-character educational safety limit.` };
   }
-  if (EMAIL_RE.test(trimmed) || PHONE_RE.test(trimmed)) {
+  if (EMAIL_RE.test(trimmed) || PHONE_RE.test(trimmed) || HANDLE_RE.test(trimmed)) {
     return {
       safe: false,
       reason: "pii_detected",
-      userMessage: "Child-Safety & Privacy Protection: Please remove email addresses, phone numbers, or personal contact details before analysing text.",
+      userMessage: "Child-Safety & Privacy Protection: Please remove email addresses, phone numbers, or @handles before analysing text.",
     };
   }
   if (INJECTION_RE.test(trimmed)) {
     return {
       safe: false,
       reason: "prompt_injection",
-      userMessage: "Safety Guard: Adversarial or instruction-override prompts are blocked. This tool is strictly for anti-hate civic education.",
+      userMessage: "Safety Guard: Adversarial, slurs-generation, or instruction-override prompts are blocked. This tool is strictly for anti-hate civic education.",
     };
   }
   return { safe: true };
 }
 
-/**
- * Grounded Pedagogical AI Guidance Engine (Tools A–F)
- * - Never makes definitive legal classifications.
- * - Never stores personal conversations.
- * - References verified EU / Council of Europe educational frameworks.
- */
-export function generateGroundedEducationalGuidance(toolId: AiToolId, text: string) {
-  const lower = text.toLowerCase();
+export interface EducationalGuidanceOutput {
+  classificationLabel: string;
+  uncertaintyNote: string;
+  explanation: string;
+  safeNextSteps: string[];
+  recommendedNextStep: string;
+  humanRightsContext: string;
+  references: string[];
+  engine: "netlify_ai_gateway_sdk" | "deterministic_curriculum_coach";
+}
 
+/**
+ * Deterministic Grounded Pedagogical AI Guidance Engine (Zero-cost & zero-hallucination fallback)
+ */
+export function generateGroundedEducationalGuidance(toolId: AiToolId, text: string): EducationalGuidanceOutput {
+  const lower = text.toLowerCase();
   const hasDehumanisingOrGroupAttack =
     /(all of them|go back to|don't belong|ruining our|subhuman|vermin|hate all|kick them out|just biology|inferior)/i.test(lower);
   const hasCodedSignals =
-    /(certain people|you know who|just asking questions|those people|always complain|👀|14|88|globalists)/i.test(lower);
+    /(certain people|you know who|just asking questions|those people|always complain|👀|14|88|globalists|ruin every)/i.test(lower);
   const hasPolicyCritique =
     /(policy|government|law|tax|minister|parliament|budget|disagree with this position|election)/i.test(lower);
 
   switch (toolId) {
     case "awareness": {
       if (hasDehumanisingOrGroupAttack) {
+        const steps = [
+          "Do not reshare or amplify the hostile post.",
+          "Offer private solidarity to anyone targeted in the thread.",
+          "Submit a notice under platform EU Digital Services Act (Art. 16) reporting tools.",
+        ];
         return {
           classificationLabel: "Potential Group-Targeted Hostility / Explicit Prejudice (Educational Indicator)",
-          uncertaintyNote: "Educational assessment only — not a legal or platform-moderation ruling. Context, speaker intent, and national law always require human review.",
+          uncertaintyNote: "Educational assessment only — context and national law always require human review.",
           explanation:
-            "This statement generalises or excludes people based on collective identity markers or pseudo-biological claims. Under ECRI General Policy Recommendation No. 15 and EU human-rights education frameworks, sweeping group exclusion and dehumanising framing are key indicators of hate speech.",
-          recommendedNextStep:
-            "Avoid amplifying the post. Preserve non-personal context if reporting via platform DSA Art. 16 notice-and-action tools, and prioritise support for anyone targeted.",
+            "This statement generalises or excludes people based on collective identity markers. Under ECRI General Policy Recommendation No. 15 and EU human-rights education frameworks, sweeping group exclusion and dehumanising framing are primary indicators of hate speech.",
+          safeNextSteps: steps,
+          recommendedNextStep: steps.join(" "),
+          humanRightsContext: "EU Charter of Fundamental Rights (Art. 1 Human Dignity & Art. 21 Non-Discrimination) · Digital Services Act Art. 16 & 28.",
           references: ["Council of Europe — Bookmarks Manual", "EU Digital Services Act (Art. 16 & 28)", "SpeakUP Module 01 & 02"],
+          engine: "deterministic_curriculum_coach",
         };
       }
       if (hasCodedSignals) {
+        const steps = [
+          "Check surrounding context for stereotypes masked as irony or 'just asking questions'.",
+          "Avoid personal flame wars that boost algorithmic reach.",
+          "Share calm, inclusive, fact-based counter-narratives if safe to do so.",
+        ];
         return {
           classificationLabel: "Potential Coded Hostility / 'Dog Whistle' Framing (Context-Dependent)",
-          uncertaintyNote: "High context sensitivity — coded expressions intentionally look neutral on the surface to maintain plausible deniability.",
+          uncertaintyNote: "Coded expressions intentionally look neutral on the surface to maintain plausible deniability.",
           explanation:
-            "Phrases like 'certain people' or 'you know who I mean' can act as dog whistles signalling group-targeted prejudice without explicit slurs. Review surrounding thread context and stereotypes invoked.",
-          recommendedNextStep:
-            "Ask calm clarifying questions only if safe to do so, or share inclusive factual counter-narratives without escalating personal conflict.",
+            "Vague pointers such as 'certain people' or 'you know who' frequently act as dog whistles signalling group-targeted prejudice without explicit slurs.",
+          safeNextSteps: steps,
+          recommendedNextStep: steps.join(" "),
+          humanRightsContext: "ECRI General Policy Recommendation No. 15 · Council of Europe WE CAN! Counter-Narrative Framework.",
           references: ["SpeakUP Module 02: Coded Language", "Council of Europe — WE CAN! Manual"],
+          engine: "deterministic_curriculum_coach",
         };
       }
       if (hasPolicyCritique) {
+        const steps = [
+          "Distinguish critique of public institutions or policies from attacks on protected groups.",
+          "Engage constructively using verifiable evidence and respectful dialogue.",
+        ];
         return {
-          classificationLabel: "Likely Protected Opinion / Policy Criticism (Non-Hate Indicator)",
-          uncertaintyNote: "Educational indicator — assumes no protected group is targeted elsewhere in the thread.",
+          classificationLabel: "Likely Protected Opinion / Civic Criticism (Non-Hate Indicator)",
+          uncertaintyNote: "Assumes no protected group is targeted elsewhere in the conversation.",
           explanation:
-            "Criticism of public policies, institutions, or political ideas — even when strongly worded — is protected under Article 11 of the EU Charter of Fundamental Rights provided it does not incite hatred, discrimination, or violence against people based on protected characteristics.",
-          recommendedNextStep:
-            "Engage through respectful democratic dialogue, evidence, and active listening.",
-          references: ["EU Charter of Fundamental Rights (Art. 11)", "SpeakUP Module 01"],
+            "Criticism of public policies, budgets, or institutions is protected under Article 11 of the EU Charter of Fundamental Rights when it does not incite hatred or discrimination against protected groups.",
+          safeNextSteps: steps,
+          recommendedNextStep: steps.join(" "),
+          humanRightsContext: "EU Charter of Fundamental Rights (Art. 11 Freedom of Expression and Information).",
+          references: ["EU Charter of Fundamental Rights (Art. 11)", "SpeakUP Module 01 & 06"],
+          engine: "deterministic_curriculum_coach",
         };
       }
+      const steps = [
+        "Ask: Is an entire group reduced to a harmful stereotype?",
+        "Check whether the post is educational reporting, satire, or targeted hostility.",
+        "Consult SpeakUP Module 02 before choosing a bystander response.",
+      ];
       return {
-        classificationLabel: "Ambiguous / Context-Dependent Expression",
-        uncertaintyNote: "Cannot be categorised from isolated text alone — human contextual review is essential.",
+        classificationLabel: "Context-Dependent Expression — Human Review Required",
+        uncertaintyNote: "Isolated text requires contextual evaluation.",
         explanation:
-          "Evaluate four educational questions: (1) Who is affected? (2) Is a group reduced to a stereotype based on identity? (3) Could this encourage harassment or exclusion? (4) Is it satire, reporting, or direct hostility?",
-        recommendedNextStep:
-          "Review SpeakUP Module 02 on contextual media literacy before deciding how to respond.",
+          "Evaluate speaker framing, power dynamics, audience reach, and potential harm to determine whether protected groups are demeaned.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps.join(" "),
+        humanRightsContext: "Balanced reading of EU Charter Articles 11 & 21.",
         references: ["SpeakUP Module 02", "ECRI GPR No. 15"],
+        engine: "deterministic_curriculum_coach",
       };
     }
 
-    case "counter_narrative":
+    case "counter_narrative": {
+      const steps = [
+        "Empathy-first draft: 'Everyone in our community deserves to participate safely without being judged by stereotypes.'",
+        "Fact-and-dignity draft: 'Disagreeing on policies is normal, but blaming a whole group of people doesn't solve anything — let's stick to facts.'",
+        "Only post publicly if your personal safety is assured.",
+      ];
       return {
-        classificationLabel: "Constructive Counter-Narrative Drafts (Non-Escalatory)",
-        uncertaintyNote: "Review and adapt in your own voice — only post if it is safe for you to engage.",
+        classificationLabel: "Constructive Counter-Narrative Options (Non-Escalatory)",
+        uncertaintyNote: "Adapt in your own words and prioritise personal safety.",
         explanation:
-          "Effective counter-speech challenges harmful stereotypes using empathy, shared human dignity, and verifiable facts rather than personal insults (which reward algorithms with outrage).",
-        recommendedNextStep:
-          "1) Empathy-first option: 'Everyone in our community deserves to participate safely without being judged by stereotypes.'\n2) Fact-and-dignity option: 'Disagreeing on policies is normal, but blaming an entire group of people doesn't solve the issue — let's stick to verifiable facts.'",
-        references: ["Council of Europe — WE CAN! Counter-Narratives Guide", "SpeakUP Module 05 (WP3)"],
+          "Effective counter-speech addresses undecided bystanders using empathy, shared human dignity, and verifiable facts rather than insults.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps.join(" "),
+        humanRightsContext: "Council of Europe WE CAN! Human Rights Counter-Narrative Methodology (SpeakUP Module 05).",
+        references: ["Council of Europe — WE CAN! Guide", "SpeakUP Module 05"],
+        engine: "deterministic_curriculum_coach",
       };
+    }
 
-    case "safe_coach":
+    case "safe_coach": {
+      const steps = [
+        "Pause & Protect: Do not share personal details or reply in anger.",
+        "Support Privately: Check in privately with the targeted peer so they do not feel isolated.",
+        "Document & Report: Use platform reporting tools and reach out to a trusted adult or 116 111 (Child Helpline).",
+      ];
       return {
-        classificationLabel: "Age-Safe Bystander & Self-Protection Guidance",
-        uncertaintyNote: "Educational safety guidance — in immediate danger, always call 112 or 116 111 (Child Helpline).",
+        classificationLabel: "Age-Safe Bystander & Self-Protection Plan",
+        uncertaintyNote: "In immediate danger, always call 112 or 116 111.",
         explanation:
-          "Your personal safety comes first. You never have an obligation to argue directly with hostile accounts or coordinated pile-ons.",
-        recommendedNextStep:
-          "• Step 1 (Pause & Protect): Do not share personal details or reply in anger.\n• Step 2 (Support Privately): Send a supportive message to the targeted peer so they know they are not alone.\n• Step 3 (Document & Report): Use the platform's illegal/harmful content reporting tool and speak with a trusted adult, teacher, or school counsellor.",
-        references: ["SpeakUP Safeguarding Policy", "European Child Helpline 116 111"],
+          "Your safety and wellbeing come first. Supporting a targeted peer privately is often safer and more effective than arguing with hostile accounts.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps.join(" "),
+        humanRightsContext: "EU Digital Services Act Art. 28 (Protection of Minors) & Harmonised Helpline 116 111.",
+        references: ["SpeakUP Module 03 & 04", "SpeakUP Help Centre (/help-centre)"],
+        engine: "deterministic_curriculum_coach",
       };
+    }
 
-    case "scenario_simulator":
+    case "scenario_simulator": {
+      const steps = [
+        "Option A (Scroll past): Low personal risk, but leaves targeted peers isolated.",
+        "Option B (Hostile reply): Escalates conflict and boosts algorithmic visibility of hate.",
+        "Option C (Private solidarity + DSA report): Protects dignity, avoids escalation, and triggers formal review.",
+      ];
       return {
-        classificationLabel: "Scenario Consequence Reflection",
-        uncertaintyNote: "Simulated educational reflection.",
-        explanation:
-          "Comparing three common bystander choices:\n• Ignoring/Scrolling past: Keeps you out of conflict, but leaves the targeted person isolated.\n• Aggressive reply: Escalates hostility and boosts visibility of the hateful post.\n• Private solidarity + platform report: Supports the targeted peer safely and uses formal moderation channels.",
-        recommendedNextStep:
-          "Discuss with classmates which response best protects both personal safety and community dignity.",
+        classificationLabel: "Bystander Consequence Comparison",
+        uncertaintyNote: "Simulated pedagogical comparison.",
+        explanation: "Comparing digital bystander choices shows how private solidarity paired with reporting reduces harm without feeding outrage algorithms.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps[2],
+        humanRightsContext: "SpeakUP Module 03 Bystander 5Ds Framework.",
         references: ["SpeakUP Module 03 & 04"],
+        engine: "deterministic_curriculum_coach",
       };
+    }
 
-    case "educator_assistant":
+    case "educator_assistant": {
+      const steps = [
+        "5 min — Safe Classroom Agreement (no personal disclosures, mutual respect).",
+        "15 min — Anonymised Case Study Analysis (distinguishing opinion vs group hostility).",
+        "15 min — Small-Group Bystander & Counter-Narrative Mapping.",
+        "10 min — Debrief & Support Signposting (school counsellor + 116 111).",
+      ];
       return {
-        classificationLabel: "Classroom Discussion & Lesson Prompt Outline",
-        uncertaintyNote: "Draft pedagogical structure for educator review.",
-        explanation:
-          "Suggested 45-minute classroom sequence:\n1) Safe Classroom Agreement (5 min): Establish no-personal-disclosure and mutual respect rules.\n2) Case Analysis (15 min): Examine anonymised examples distinguishing strong opinion from group-targeted hostility.\n3) Bystander Options (15 min): Small-group mapping of safe support vs escalation.\n4) Debrief & Helplines (10 min): Remind learners of school support contacts and 116 111.",
-        recommendedNextStep:
-          "Pair with the Council of Europe 'Bookmarks' manual in the SpeakUP Resource Library.",
-        references: ["Bookmarks Manual (Council of Europe)", "SpeakUP Educators Hub"],
+        classificationLabel: "45-Minute Classroom Facilitation Plan",
+        uncertaintyNote: "Draft lesson sequence for teacher adaptation.",
+        explanation: "Structured human-rights classroom sequence designed for ages 12–18+.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps.join(" "),
+        humanRightsContext: "Council of Europe Bookmarks Human Rights Education Manual.",
+        references: ["Bookmarks Manual", "SpeakUP Educators Hub (/educators)"],
+        engine: "deterministic_curriculum_coach",
       };
+    }
 
     case "learning_tutor":
-    default:
+    default: {
+      const steps = [
+        "Review Module 01 & 02 for foundational definitions and coded-language literacy.",
+        "Review Module 03 & 04 for safe bystander action and DSA Art. 16/28 reporting.",
+        "Review Module 05 & 06 for empathy-led counter-narratives and EU Charter rights.",
+      ];
       return {
-        classificationLabel: "SpeakUP Knowledge-Base Study Guide",
-        uncertaintyNote: "Generated strictly from verified SpeakUP & European human-rights frameworks.",
+        classificationLabel: "SpeakUP Curriculum Study Companion",
+        uncertaintyNote: "Grounded in SpeakUP Modules 01–06.",
         explanation:
-          "SpeakUP against Hate organises anti-hate digital citizenship around six pillars: (01) Defining hate speech vs free expression, (02) Recognising coded hate & memes, (03) Safe bystander responses, (04) Documentation & DSA reporting, (05) Empathy-based counter-narratives, and (06) EU fundamental digital rights.",
-        recommendedNextStep:
-          "Explore Academy Modules 01–02 and the EU Rights section on /policy for primary sources.",
-        references: ["EU Charter of Fundamental Rights", "SpeakUP Digital Learning Academy"],
+          "SpeakUP connects media literacy, safe bystander solidarity, constructive counter-narratives, and European fundamental rights across 6 self-paced modules.",
+        safeNextSteps: steps,
+        recommendedNextStep: steps.join(" "),
+        humanRightsContext: "EU Charter of Fundamental Rights (Arts. 1, 11, 21) & Council Framework Decision 2008/913/JHA.",
+        references: ["SpeakUP Academy (/learn)", "EU Rights Hub (/policy)"],
+        engine: "deterministic_curriculum_coach",
       };
+    }
+  }
+}
+
+/**
+ * Runtime AI Coach Dispatcher:
+ * - Uses official OpenAI SDK (auto-wired by Netlify AI Gateway via injected OPENAI_API_KEY / OPENAI_BASE_URL)
+ *   when available at request time and SPEAKUP_AI_MODEL is configured.
+ * - Automatically falls back to the deterministic grounded pedagogical coach so local dev and zero-cost deploys always succeed.
+ */
+export async function generateEducationalGuidanceAsync(
+  toolId: AiToolId,
+  text: string
+): Promise<EducationalGuidanceOutput> {
+  const baseline = generateGroundedEducationalGuidance(toolId, text);
+
+  if (!process.env.OPENAI_API_KEY || !process.env.SPEAKUP_AI_MODEL) {
+    return baseline;
+  }
+
+  try {
+    // Instantiate with no args per Netlify AI Gateway convention (reads injected OPENAI_API_KEY & OPENAI_BASE_URL)
+    const client = new OpenAI();
+    const completion = await client.chat.completions.create(
+      {
+        model: process.env.SPEAKUP_AI_MODEL,
+        max_tokens: 380,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are the SpeakUP against Hate European Youth Civic Education Coach (ages 12-18+). " +
+              "Never repeat slurs, never give binding legal advice, and never ask for personal data. " +
+              "Return JSON with keys: classificationLabel (string), explanation (string), safeNextSteps (array of 3 strings), humanRightsContext (string).",
+          },
+          {
+            role: "user",
+            content: `Tool: ${toolId}\nAnonymised educational scenario: ${text}`,
+          },
+        ],
+      },
+      { signal: AbortSignal.timeout(12000) }
+    );
+
+    const raw = completion.choices[0]?.message?.content;
+    if (!raw) return baseline;
+    const parsed = JSON.parse(raw) as Partial<EducationalGuidanceOutput>;
+    if (!parsed.classificationLabel || !parsed.explanation || !Array.isArray(parsed.safeNextSteps)) {
+      return baseline;
+    }
+    return {
+      ...baseline,
+      classificationLabel: String(parsed.classificationLabel).slice(0, 140),
+      explanation: String(parsed.explanation).slice(0, 600),
+      safeNextSteps: parsed.safeNextSteps.slice(0, 4).map((s) => String(s).slice(0, 220)),
+      recommendedNextStep: parsed.safeNextSteps.slice(0, 3).join(" "),
+      humanRightsContext: String(parsed.humanRightsContext || baseline.humanRightsContext).slice(0, 240),
+      engine: "netlify_ai_gateway_sdk",
+    };
+  } catch {
+    return baseline;
   }
 }

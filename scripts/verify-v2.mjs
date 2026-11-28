@@ -42,6 +42,10 @@ const PUBLIC_ROUTES = [
   "/admin",
   "/sitemap.xml",
   "/robots.txt",
+  "/downloads/speakup-educator-lesson-plan-v2.pdf",
+  "/downloads/speakup-bystander-safety-guide-v2.pdf",
+  "/downloads/speakup-counter-narrative-worksheet-v2.pdf",
+  "/downloads/speakup-newsletter-issue-1-briefing.pdf",
 ];
 
 let passed = 0;
@@ -90,6 +94,8 @@ async function main() {
   assert(hubJson.observatory?.participatingCountries === 4, "Observatory participatingCountries === 4");
   assert(hubJson.observatory?.consortiumPartners === 5, "Observatory consortiumPartners === 5");
   assert(hubJson.observatory?.supportedLanguages === 5, "Observatory supportedLanguages === 5");
+  assert(hubJson.observatory?.publishedModules === 6, "All 6 Academy modules (01-06) published");
+  assert(Array.isArray(hubJson.academyModules) && hubJson.academyModules.length === 30, "All 30 multilingual module editions (6x5 languages) present");
   assert(!("wp6Evidence" in hubJson), "Private WP6 evidence NOT leaked in /api/public/hub");
   assert(!("safeguardingReports" in hubJson), "Restricted safeguarding reports NOT leaked in /api/public/hub");
 
@@ -144,6 +150,42 @@ async function main() {
   const hasUtf8Bom = csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf;
   const csvText = new TextDecoder("utf-8").decode(csvBytes);
   assert(csvRes.status === 200 && hasUtf8Bom && csvText.includes("Indicator Code"), "KPI CSV export returns 200 with UTF-8 BOM");
+
+  // Binary PDF upload + private WP6 blob access control test
+  const fd = new FormData();
+  fd.append("file", new Blob(["%PDF-1.4\n%%EOF"], { type: "application/pdf" }), "wp6-proof.pdf");
+  fd.append("altText", "Private WP6 attendance summary");
+  fd.append("visibility", "private_wp6");
+  const binUpRes = await fetch(`${BASE}/api/media`, {
+    method: "POST",
+    headers: { Cookie: coordAuth.cookie },
+    body: fd,
+  });
+  const binUpJson = await binUpRes.json();
+  assert(binUpRes.status === 200 && binUpJson.asset?.id, "Binary PDF upload (/api/media) -> 200");
+
+  const unauthBlobFetch = await fetch(`${BASE}${binUpJson.asset.url}`);
+  assert(unauthBlobFetch.status === 403, "Private WP6 uploaded blob blocked for unauthenticated public -> 403");
+
+  const authBlobFetch = await fetch(`${BASE}${binUpJson.asset.url}`, {
+    headers: { Cookie: coordAuth.cookie },
+  });
+  assert(authBlobFetch.status === 200, "Private WP6 uploaded blob served to authenticated Coordinator -> 200");
+
+  // Individual scrypt password update & login verification
+  const pwRes = await fetch(`${BASE}/api/admin/studio`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: transAuth.cookie },
+    body: JSON.stringify({ action: "change_own_password", newPassword: "CustomScryptPass-2026!" }),
+  });
+  assert(pwRes.status === 200, "Individual scrypt password update -> 200");
+
+  const customLoginRes = await fetch(`${BASE}/api/auth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "translator@speakupagainsthate.eu", password: "CustomScryptPass-2026!" }),
+  });
+  assert(customLoginRes.status === 200, "Login with individual scrypt password -> 200");
 
   // 5. MP-09 Responsible AI Kill-Switch, PII Blocker & Prompt-Injection Blocker
   console.log("\n[5/6] Testing Responsible AI Kill-Switch, PII Blocker & Injection Filter...");
@@ -215,11 +257,15 @@ async function main() {
     "Minor displayLabel stripped to undefined and status held as 'pending'"
   );
 
-  // Restore clean DB state so test runs leave zero synthetic records
+  // Restore clean DB & local test uploads so test runs leave zero synthetic records
   if (hadDbBefore && dbSnapshotBefore !== null) {
     fs.writeFileSync(DB_PATH, dbSnapshotBefore, "utf-8");
   } else if (fs.existsSync(DB_PATH)) {
     fs.unlinkSync(DB_PATH);
+  }
+  const uploadsDir = path.join(process.cwd(), "data", "uploads");
+  if (fs.existsSync(uploadsDir)) {
+    fs.rmSync(uploadsDir, { recursive: true, force: true });
   }
 
   console.log(`\n=== QA SUMMARY: ${passed} PASSED, ${failed} FAILED ===\n`);

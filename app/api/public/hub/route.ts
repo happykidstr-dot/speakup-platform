@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readDb, syncDynamicKpis } from "../../../../lib/server/store";
+import { readDbAsync, syncDynamicKpis } from "../../../../lib/server/store";
 
 /**
  * Public Read-Only Hub Snapshot Endpoint
  * Strictly returns ONLY Published & Verified content (MP-00 & MP-12).
- * Never exposes private WP6 evidence, unverified Pact emails, or safeguarding reports.
+ * Never exposes private WP6 evidence, unverified Pact emails, password hashes, or safeguarding reports.
  */
 export async function GET(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get("slug");
   const locale = (req.nextUrl.searchParams.get("locale") || "en") as "en" | "pl" | "ro" | "cs" | "et";
-  const db = readDb();
+  const db = await readDbAsync();
   syncDynamicKpis(db);
 
   if (slug) {
@@ -30,6 +30,12 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     sustainabilityArchiveMode: db.runtimeConfig.sustainabilityArchiveMode,
+    projectContactsOverride: {
+      dpoEmail: db.runtimeConfig.dpoEmail,
+      generalEmail: db.runtimeConfig.generalEmail,
+      safeguardingEmail: db.runtimeConfig.safeguardingEmail,
+      partnerOverrides: db.runtimeConfig.partnerOverrides,
+    },
     publishedPages: db.pages
       .filter((p) => p.status === "Published")
       .map((p) => ({ id: p.id, slug: p.slug, locale: p.locale, title: p.title, summary: p.summary, updatedAt: p.updatedAt })),

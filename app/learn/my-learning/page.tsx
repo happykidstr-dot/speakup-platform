@@ -56,7 +56,7 @@ export default function MyLearningPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                   {t.learnPage.moduleTitles.map((title, idx) => {
                     const num = String(idx + 1).padStart(2, "0");
-                    const isReleased = idx < 2;
+                    const isReleased = true;
                     const done = progress.completedModules.includes(num);
                     const scoreObj = progress.quizScores[num];
                     return (
@@ -86,7 +86,7 @@ export default function MyLearningPage() {
 
                 {!allSixCompleted ? (
                   <div style={{ padding: "1.25rem", background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.3)", borderRadius: "10px", fontSize: "0.84rem" }}>
-                    🔒 <strong>Certificate Locked ({progress.completedModules.length}/6 Modules Completed):</strong> Modules 03–06 are currently in WP3 consortium preparation. Complete Modules 01 and 02 now to save your progress on this device!
+                    🔒 <strong>Certificate Locked ({progress.completedModules.length}/6 Modules Completed):</strong> Complete the post-assessment in all 6 published Academy modules (01–06) to unlock your printable multilingual Certificate of Participation!
                   </div>
                 ) : (
                   <div>

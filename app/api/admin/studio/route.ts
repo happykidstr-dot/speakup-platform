@@ -4,10 +4,11 @@ import {
   canAccessPartnerScope,
   getCurrentSession,
   getPermissionsForRole,
+  hashPasswordScrypt,
   hasPermission,
 } from "../../../../lib/server/auth";
-import { appendAuditLog, readDb, syncDynamicKpis, writeDb } from "../../../../lib/server/store";
-import type { CmsPageRecord, Wp6EvidenceRecord, ResourceItem, GlossaryTerm, MediaAsset } from "../../../../lib/server/types";
+import { appendAuditLog, readDbAsync, syncDynamicKpis, writeDbAsync } from "../../../../lib/server/store";
+import type { CmsPageRecord, Wp6EvidenceRecord, ResourceItem, GlossaryTerm, MediaAsset, PartnerId } from "../../../../lib/server/types";
 
 const FORBIDDEN_UPLOAD_EXT = /\.(exe|bat|cmd|sh|ps1|php|js|mjs|cjs|jsp|asp|aspx|dll|msi|scr|vbs|html|htm)$/i;
 
@@ -17,14 +18,12 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorised — Admin Studio sign-in required." }, { status: 401 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   syncDynamicKpis(db);
 
-  // Enforce partner scoping on private WP6 evidence and restricted safeguarding reports!
   const visibleWp6Evidence = db.wp6Evidence.filter((ev) => canAccessPartnerScope(session, ev.partnerId));
   const visibleSafeguarding = hasPermission(session.role, "safeguarding:view_restricted") ? db.safeguardingReports : [];
 
-  // Compute multilingual completeness report (MP-05)
   const contentGroups = Array.from(new Set(db.pages.map((p) => p.contentGroupId)));
   const languageCompleteness = contentGroups.map((cg) => {
     const groupPages = db.pages.filter((p) => p.contentGroupId === cg);
@@ -47,6 +46,11 @@ export async function GET() {
     };
   });
 
+  // Strip passwordHash before returning user objects to browser
+  const sanitizedUsers = hasPermission(session.role, "users:manage")
+    ? db.users.map(({ passwordHash, ...u }) => ({ ...u, hasCustomPassword: Boolean(passwordHash) }))
+    : [];
+
   return NextResponse.json({
     session,
     permissions: getPermissionsForRole(session.role),
@@ -61,6 +65,7 @@ export async function GET() {
     schoolNetwork: hasPermission(session.role, "resources:manage") ? db.schoolNetwork : [],
     newsletters: db.newsletters,
     subscriberCount: db.subscribers.filter((s) => s.status !== "unsubscribed").length,
+    confirmedSubscriberCount: db.subscribers.filter((s) => s.status === "confirmed").length,
     podcasts: db.podcasts,
     events: db.events,
     wp6Evidence: visibleWp6Evidence,
@@ -73,7 +78,7 @@ export async function GET() {
     kpis: db.kpis,
     wpMilestones: db.wpMilestones,
     analytics: hasPermission(session.role, "analytics:view") ? db.analytics : [],
-    users: hasPermission(session.role, "users:manage") ? db.users : [],
+    users: sanitizedUsers,
     auditLogs: db.auditLogs.slice(0, 100),
   });
 }
@@ -86,7 +91,7 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json();
   const action = String(body.action || "");
-  const db = readDb();
+  const db = await readDbAsync();
 
   if (db.runtimeConfig.sustainabilityArchiveMode && action !== "toggle_archive_mode") {
     return NextResponse.json(
@@ -96,7 +101,6 @@ export async function POST(req: NextRequest) {
   }
 
   switch (action) {
-    /* ── MP-04 & MP-05: Save / Create Dynamic Block Page + Auto-Outdate Translations + Save Revision ── */
     case "save_page": {
       const incoming = body.page as CmsPageRecord;
       if (!incoming?.slug || !incoming?.title || !incoming?.locale) {
@@ -131,7 +135,6 @@ export async function POST(req: NextRequest) {
         };
         db.pages[existingIdx] = updated;
 
-        // Save immutable revision snapshot (MP-04 Section 4)
         db.revisions.unshift({
           id: `rev-${crypto.randomUUID().slice(0, 8)}`,
           pageId: updated.id,
@@ -143,7 +146,6 @@ export async function POST(req: NextRequest) {
           snapshot: structuredClone(updated),
         });
 
-        // MP-05: If English source page changed, automatically flag sibling translations as outdated!
         if (updated.locale === "en") {
           for (const sibling of db.pages) {
             if (sibling.contentGroupId === updated.contentGroupId && sibling.locale !== "en") {
@@ -188,7 +190,7 @@ export async function POST(req: NextRequest) {
         appendAuditLog(db, session, "CMS_PAGE_CREATED", "page", created.id, `Created page '${created.slug}' (${created.locale})`);
       }
 
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
@@ -202,12 +204,11 @@ export async function POST(req: NextRequest) {
       if (idx >= 0) {
         db.pages[idx] = { ...structuredClone(rev.snapshot), updatedAt: new Date().toISOString(), updatedBy: session.email };
         appendAuditLog(db, session, "CMS_REVISION_RESTORED", "page", rev.pageId, `Restored revision ${rev.id} (v${rev.version})`);
-        writeDb(db);
+        await writeDbAsync(db);
       }
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-05: Glossary Management ── */
     case "save_glossary": {
       if (!hasPermission(session.role, "translations:edit") && !hasPermission(session.role, "translations:approve")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -226,11 +227,10 @@ export async function POST(req: NextRequest) {
       if (idx >= 0) db.glossary[idx] = entry;
       else db.glossary.unshift(entry);
       appendAuditLog(db, session, "GLOSSARY_SAVED", "glossary", entry.id, `Saved glossary term '${entry.termEn}'`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-04: Media Library Metadata Registration with Strict Security Validation ── */
     case "register_media": {
       if (!hasPermission(session.role, "media:manage")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -262,11 +262,10 @@ export async function POST(req: NextRequest) {
       };
       db.media.unshift(asset);
       appendAuditLog(db, session, "MEDIA_REGISTERED", "media", asset.id, `Registered ${asset.visibility} asset '${asset.filename}'`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-07: Resource Library Item Creation / Update ── */
     case "save_resource": {
       if (!hasPermission(session.role, "resources:manage")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -303,11 +302,10 @@ export async function POST(req: NextRequest) {
       if (idx >= 0) db.resources[idx] = item;
       else db.resources.unshift(item);
       appendAuditLog(db, session, "RESOURCE_SAVED", "resource", item.id, `Saved resource '${item.title}' (${item.status})`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-08: Private Partner WP6 Dissemination Evidence Submission & Verification ── */
     case "submit_wp6_evidence": {
       if (!hasPermission(session.role, "wp6:submit_evidence")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -339,7 +337,7 @@ export async function POST(req: NextRequest) {
       db.wp6Evidence.unshift(record);
       syncDynamicKpis(db);
       appendAuditLog(db, session, "WP6_EVIDENCE_SUBMITTED", "wp6_evidence", record.id, `Submitted private WP6 evidence ${record.activityCode}`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true, record });
     }
 
@@ -354,11 +352,10 @@ export async function POST(req: NextRequest) {
       target.reviewedBy = session.email;
       syncDynamicKpis(db);
       appendAuditLog(db, session, "WP6_EVIDENCE_REVIEWED", "wp6_evidence", target.id, `Marked ${target.activityCode} as ${target.verificationStatus}`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-09: Responsible AI Tool Kill-Switch Toggle ── */
     case "toggle_ai_tool": {
       if (!hasPermission(session.role, "ai:configure")) {
         return NextResponse.json({ error: "Only Project Coordinator or Super Admin can toggle AI tools." }, { status: 403 });
@@ -368,11 +365,10 @@ export async function POST(req: NextRequest) {
       tool.enabled = Boolean(body.enabled);
       tool.updatedAt = new Date().toISOString();
       appendAuditLog(db, session, "AI_TOOL_TOGGLED", "ai_tool", tool.id, `Set ${tool.name} enabled=${tool.enabled}`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-10: Moderate Anti-Hate Pact Submissions ── */
     case "moderate_pact": {
       if (!hasPermission(session.role, "community:moderate")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -382,11 +378,72 @@ export async function POST(req: NextRequest) {
       sig.status = body.status;
       syncDynamicKpis(db);
       appendAuditLog(db, session, "PACT_MODERATED", "pact", sig.id, `Set Pact record ${sig.id} to ${sig.status}`);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-15: Post-Project Sustainability Read-Only Archive Mode Toggle ── */
+    case "save_kpi_targets": {
+      if (!hasPermission(session.role, "settings:manage")) {
+        return NextResponse.json({ error: "Only Project Coordinator or Super Admin can update contractual KPI targets." }, { status: 403 });
+      }
+      const targets = (body.targets || {}) as Record<string, number | null>;
+      for (const kpi of db.kpis) {
+        if (kpi.id in targets) {
+          const val = targets[kpi.id];
+          kpi.targetValue = val === null || val === undefined || Number.isNaN(Number(val)) ? null : Math.max(0, Number(val));
+          kpi.verificationStatus = kpi.targetValue !== null ? "Verified System Counter" : "Awaiting DoA Target Confirmation";
+          kpi.updatedAt = new Date().toISOString();
+        }
+      }
+      appendAuditLog(db, session, "KPI_TARGETS_UPDATED", "kpi", "all", "Updated contractual DoA KPI targets");
+      await writeDbAsync(db);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "save_project_contacts": {
+      if (!hasPermission(session.role, "settings:manage")) {
+        return NextResponse.json({ error: "Permission denied." }, { status: 403 });
+      }
+      if (typeof body.dpoEmail === "string") db.runtimeConfig.dpoEmail = body.dpoEmail.trim().slice(0, 120);
+      if (typeof body.generalEmail === "string") db.runtimeConfig.generalEmail = body.generalEmail.trim().slice(0, 120);
+      if (typeof body.safeguardingEmail === "string") db.runtimeConfig.safeguardingEmail = body.safeguardingEmail.trim().slice(0, 120);
+      if (body.partnerOverrides && typeof body.partnerOverrides === "object") {
+        db.runtimeConfig.partnerOverrides = body.partnerOverrides as Partial<Record<PartnerId, { contactEmail?: string; logoUrl?: string; verified?: boolean }>>;
+      }
+      db.runtimeConfig.updatedAt = new Date().toISOString();
+      appendAuditLog(db, session, "PROJECT_CONTACTS_UPDATED", "settings", "runtimeConfig", "Updated official consortium contacts/logos");
+      await writeDbAsync(db);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "change_own_password": {
+      const newPassword = String(body.newPassword || "");
+      if (newPassword.length < 10) {
+        return NextResponse.json({ error: "Password must be at least 10 characters long." }, { status: 400 });
+      }
+      const me = db.users.find((u) => u.id === session.userId);
+      if (!me) return NextResponse.json({ error: "User record not found." }, { status: 404 });
+      me.passwordHash = hashPasswordScrypt(newPassword);
+      appendAuditLog(db, session, "USER_PASSWORD_CHANGED", "user", me.id, `Updated individual scrypt password for ${me.email}`);
+      await writeDbAsync(db);
+      return NextResponse.json({ ok: true });
+    }
+
+    case "set_user_password": {
+      if (!hasPermission(session.role, "users:manage")) {
+        return NextResponse.json({ error: "Super Admin permission required." }, { status: 403 });
+      }
+      const targetUser = db.users.find((u) => u.id === body.userId);
+      const newPassword = String(body.newPassword || "");
+      if (!targetUser || newPassword.length < 10) {
+        return NextResponse.json({ error: "Valid userId and password (>= 10 chars) required." }, { status: 400 });
+      }
+      targetUser.passwordHash = hashPasswordScrypt(newPassword);
+      appendAuditLog(db, session, "ADMIN_SET_USER_PASSWORD", "user", targetUser.id, `Set individual scrypt password for ${targetUser.email}`);
+      await writeDbAsync(db);
+      return NextResponse.json({ ok: true });
+    }
+
     case "toggle_archive_mode": {
       if (!hasPermission(session.role, "settings:manage")) {
         return NextResponse.json({ error: "Permission denied." }, { status: 403 });
@@ -401,7 +458,7 @@ export async function POST(req: NextRequest) {
         "runtimeConfig",
         `Set sustainabilityArchiveMode=${db.runtimeConfig.sustainabilityArchiveMode}`
       );
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 

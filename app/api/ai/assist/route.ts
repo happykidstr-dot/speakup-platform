@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   checkRateLimit,
-  generateGroundedEducationalGuidance,
+  generateEducationalGuidanceAsync,
   validateAiEducationalInput,
 } from "../../../../lib/server/aiSafety";
-import { readDb, writeDb } from "../../../../lib/server/store";
+import { readDbAsync, writeDbAsync } from "../../../../lib/server/store";
 import type { AiToolId } from "../../../../lib/server/types";
 
 export async function POST(req: NextRequest) {
-  const db = readDb();
+  const db = await readDbAsync();
 
   if (db.runtimeConfig.sustainabilityArchiveMode) {
     return NextResponse.json(
@@ -49,15 +49,15 @@ export async function POST(req: NextRequest) {
   const safety = validateAiEducationalInput(text, toolSetting.maxInputChars);
   if (!safety.safe) {
     toolSetting.safetyBlocks += 1;
-    writeDb(db);
+    await writeDbAsync(db);
     return NextResponse.json({ error: safety.userMessage, safetyReason: safety.reason }, { status: 400 });
   }
 
   // Zero retention of user prompt text! Only anonymous invocation counter is incremented.
   toolSetting.invocations += 1;
-  writeDb(db);
+  await writeDbAsync(db);
 
-  const guidance = generateGroundedEducationalGuidance(toolId, text);
+  const guidance = await generateEducationalGuidanceAsync(toolId, text);
   return NextResponse.json({
     ok: true,
     toolId,

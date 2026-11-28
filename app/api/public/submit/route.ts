@@ -1,8 +1,10 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "../../../../lib/server/aiSafety";
-import { readDb, syncDynamicKpis, writeDb } from "../../../../lib/server/store";
-import type { SupportedLocale } from "../../../../lib/projectSettings";
+import { signActionToken } from "../../../../lib/server/auth";
+import { sendNewsletterDoubleOptIn, sendSafeguardingAlertEmail } from "../../../../lib/server/mailer";
+import { readDbAsync, syncDynamicKpis, writeDbAsync } from "../../../../lib/server/store";
+import { PROJECT_SETTINGS, type SupportedLocale } from "../../../../lib/projectSettings";
 
 function hashDedupe(raw: string): string {
   return crypto.createHash("sha256").update(raw.trim().toLowerCase()).digest("hex").slice(0, 24);
@@ -15,7 +17,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many submissions. Please wait before trying again." }, { status: 429 });
   }
 
-  const db = readDb();
+  const db = await readDbAsync();
   if (db.runtimeConfig.sustainabilityArchiveMode) {
     return NextResponse.json({ error: "Platform is in read-only archive mode; new submissions are closed." }, { status: 423 });
   }
@@ -25,7 +27,6 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
 
   switch (type) {
-    /* ── MP-10 & MP-13: Minor-Safe Anti-Hate Pact Participation ── */
     case "pact_signature": {
       const category = body.category === "institution" ? "institution" : body.category === "adult" ? "adult" : "youth_anonymous";
       const country = String(body.country || "").slice(0, 60).trim();
@@ -33,15 +34,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Country and consent confirmation are required." }, { status: 400 });
       }
 
-      // Strict Child-Safety Rule: NEVER store any personal name or identifier for youth_anonymous (<18)!
       const safeDisplayLabel =
         category === "youth_anonymous"
           ? undefined
           : String(body.displayLabel || "").replace(/[<>]/g, "").slice(0, 80).trim() || undefined;
 
-      const dedupSeed = category === "youth_anonymous"
-        ? `${clientIpKey}:${now.slice(0, 10)}:youth`
-        : `${safeDisplayLabel || clientIpKey}:${country}:${category}`;
+      const dedupSeed =
+        category === "youth_anonymous"
+          ? `${clientIpKey}:${now.slice(0, 10)}:youth`
+          : `${safeDisplayLabel || clientIpKey}:${country}:${category}`;
       const dedupHash = hashDedupe(dedupSeed);
 
       if (db.pactSignatures.some((p) => p.dedupHash === dedupHash)) {
@@ -54,15 +55,14 @@ export async function POST(req: NextRequest) {
         displayLabel: safeDisplayLabel,
         country,
         dedupHash,
-        status: "pending", // Requires moderator verification before incrementing public verified counter!
+        status: "pending",
         createdAt: now,
       });
       syncDynamicKpis(db);
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-08: Newsletter Subscription & Unsubscribe with Consent Record ── */
     case "newsletter_subscribe": {
       const email = String(body.email || "").trim().toLowerCase();
       if (!email.includes("@") || !body.consent) {
@@ -87,8 +87,13 @@ export async function POST(req: NextRequest) {
           status: "pending_double_opt_in",
         });
       }
-      writeDb(db);
-      return NextResponse.json({ ok: true });
+      await writeDbAsync(db);
+
+      const confirmToken = signActionToken({ emailHash, locale });
+      const confirmUrl = `${req.nextUrl.origin}/api/public/confirm-newsletter?token=${encodeURIComponent(confirmToken)}`;
+      const mailStatus = await sendNewsletterDoubleOptIn(email, locale, confirmUrl);
+
+      return NextResponse.json({ ok: true, doubleOptInDispatch: mailStatus.mode });
     }
 
     case "newsletter_unsubscribe": {
@@ -97,12 +102,11 @@ export async function POST(req: NextRequest) {
       const existing = db.subscribers.find((s) => s.emailHash === emailHash);
       if (existing) {
         existing.status = "unsubscribed";
-        writeDb(db);
+        await writeDbAsync(db);
       }
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-07: School & Institutional Network Participation Request (Zero Student PII) ── */
     case "school_network": {
       const institutionName = String(body.institutionName || "").trim().slice(0, 120);
       const contactEmail = String(body.contactEmail || "").trim().slice(0, 120);
@@ -121,30 +125,35 @@ export async function POST(req: NextRequest) {
         status: "pending_review",
         createdAt: now,
       });
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-13: Restricted Non-Emergency Safeguarding Concern Submission ── */
     case "safeguarding_concern": {
       const summary = String(body.summary || "").trim().slice(0, 1000);
       if (!summary) {
         return NextResponse.json({ error: "Please describe the platform or workshop concern." }, { status: 400 });
       }
+      const category = body.category || "general_safeguarding";
+      const country = String(body.country || "Unspecified").slice(0, 60);
+
       db.safeguardingReports.unshift({
         id: `sfg-${crypto.randomUUID().slice(0, 8)}`,
-        category: body.category || "general_safeguarding",
-        country: String(body.country || "Unspecified").slice(0, 60),
+        category,
+        country,
         summary,
         contactEmailOptional: body.contactEmailOptional ? String(body.contactEmailOptional).slice(0, 120) : undefined,
         status: "open_restricted",
         createdAt: now,
       });
-      writeDb(db);
+      await writeDbAsync(db);
+
+      const officerEmail = db.runtimeConfig.safeguardingEmail || PROJECT_SETTINGS.contacts.safeguardingEmail;
+      await sendSafeguardingAlertEmail(officerEmail, category, country);
+
       return NextResponse.json({ ok: true });
     }
 
-    /* ── MP-07 & MP-12: Cookieless, Non-Fingerprinting Aggregate Counter Increment ── */
     case "analytics_event": {
       const category = body.category;
       const validCats = ["page_view", "module_completion", "resource_view", "resource_download", "pact_verified", "newsletter_optin", "podcast_play"];
@@ -154,7 +163,7 @@ export async function POST(req: NextRequest) {
       const today = now.slice(0, 10);
       const bucket = db.analytics.find((b) => b.date === today && b.locale === locale && b.category === category);
       if (bucket) bucket.count += 1;
-      else db.analytics.push({ date: today, locale, category, count: 1 });
+      else db.analytics.push({ date: today, locale: locale, category, count: 1 });
 
       if (body.resourceId) {
         const resItem = db.resources.find((r) => r.id === body.resourceId);
@@ -164,7 +173,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      writeDb(db);
+      await writeDbAsync(db);
       return NextResponse.json({ ok: true });
     }
 

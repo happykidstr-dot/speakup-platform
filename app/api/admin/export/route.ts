@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canAccessPartnerScope, getCurrentSession, hasPermission } from "../../../../lib/server/auth";
-import { readDb, syncDynamicKpis } from "../../../../lib/server/store";
+import { readDbAsync, syncDynamicKpis } from "../../../../lib/server/store";
 
 function escapeCsvCell(val: unknown): string {
   const s = String(val ?? "").replace(/"/g, '""');
@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   }
 
   const type = req.nextUrl.searchParams.get("type") || "wp6_evidence";
-  const db = readDb();
+  const db = await readDbAsync();
   syncDynamicKpis(db);
 
   let rows: string[][] = [];
@@ -48,7 +48,6 @@ export async function GET(req: NextRequest) {
     ];
   }
 
-  // UTF-8 BOM (\uFEFF) ensures clean Excel opening across Polish, Romanian, Czech, and Estonian characters
   const csvContent = "\uFEFF" + rows.map((r) => r.map(escapeCsvCell).join(",")).join("\r\n");
 
   return new NextResponse(csvContent, {

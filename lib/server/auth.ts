@@ -100,6 +100,45 @@ export function verifySessionToken(token?: string | null): SessionPayload | null
   }
 }
 
+export function signActionToken(data: Record<string, string>, ttlSeconds = 60 * 60 * 48): string {
+  const payload = { ...data, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", getSessionSecret()).update(encoded).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+
+export function verifyActionToken(token?: string | null): Record<string, string> | null {
+  if (!token || !token.includes(".")) return null;
+  const [encoded, sig] = token.split(".");
+  if (!encoded || !sig) return null;
+  const expected = crypto.createHmac("sha256", getSessionSecret()).update(encoded).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPasswordScrypt(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(":");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+}
+
 export async function getCurrentSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const raw = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -130,18 +169,19 @@ export function getPermissionsForRole(role: UserRole): Permission[] {
 
 export function verifyAdminCredentials(email: string, password: string, users: AdminUser[]): AdminUser | null {
   const normalizedEmail = email.trim().toLowerCase();
-  const configuredEmail = (process.env.SPEAKUP_ADMIN_EMAIL || "coordinator@feri.org.pl").toLowerCase();
-  const configuredPass = process.env.SPEAKUP_ADMIN_PASSWORD || "SpeakUP-Dev-2026!";
-
   const user = users.find((u) => u.email.toLowerCase() === normalizedEmail && u.active);
   if (!user) return null;
 
+  // 1. Individual per-user scrypt password hash takes precedence whenever set
+  if (user.passwordHash) {
+    return verifyPasswordScrypt(password, user.passwordHash) ? user : null;
+  }
+
+  // 2. Bootstrap fallback password via environment variable
+  const configuredPass = process.env.SPEAKUP_ADMIN_PASSWORD || "SpeakUP-Dev-2026!";
   const a = Buffer.from(password);
   const b = Buffer.from(configuredPass);
   if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
-    return user;
-  }
-  if (normalizedEmail === configuredEmail && a.length === b.length && crypto.timingSafeEqual(a, b)) {
     return user;
   }
   return null;

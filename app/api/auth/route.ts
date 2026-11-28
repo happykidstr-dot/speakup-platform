@@ -6,11 +6,11 @@ import {
   signSessionToken,
   verifyAdminCredentials,
 } from "../../../lib/server/auth";
-import { appendAuditLog, readDb, writeDb } from "../../../lib/server/store";
+import { appendAuditLog, readDbAsync, writeDbAsync } from "../../../lib/server/store";
 
 export async function GET() {
   const session = await getCurrentSession();
-  const db = readDb();
+  const db = await readDbAsync();
   if (!session) {
     return NextResponse.json({
       authenticated: false,
@@ -32,7 +32,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const db = readDb();
+    const db = await readDbAsync();
 
     let matchedUser = null;
 
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
       matchedUser.id,
       `Signed in to SpeakUP Admin Studio as ${matchedUser.role} (${matchedUser.partnerId})`
     );
-    writeDb(db);
+    await writeDbAsync(db);
 
     const res = NextResponse.json({
       ok: true,

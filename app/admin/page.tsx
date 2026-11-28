@@ -101,7 +101,7 @@ export default function SpeakUpAdminStudioPage() {
     status: "Under Review" as PublicationStatus,
   });
 
-  // Media registration form
+  // Media registration & binary upload state
   const [mediaForm, setMediaForm] = useState({
     filename: "",
     folder: "wp6-campaigns",
@@ -110,6 +110,14 @@ export default function SpeakUpAdminStudioPage() {
     licence: "CC BY-NC-SA 4.0",
     url: "",
   });
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadAlt, setUploadAlt] = useState("");
+  const [uploadVis, setUploadVis] = useState<"public" | "private_wp6">("public");
+  const [kpiDrafts, setKpiDrafts] = useState<Record<string, string>>({});
+  const [newPasswordInput, setNewPasswordInput] = useState("");
+  const [dpoEmailInput, setDpoEmailInput] = useState("");
+  const [generalEmailInput, setGeneralEmailInput] = useState("");
+  const [safeguardingEmailInput, setSafeguardingEmailInput] = useState("");
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -117,11 +125,19 @@ export default function SpeakUpAdminStudioPage() {
   };
 
   const loadStudio = async () => {
-    const res = await fetch("/api/admin/studio/");
+    const res = await fetch("/api/admin/studio");
     if (res.ok) {
       const data = await res.json();
       setStudio(data);
       setAuthenticated(true);
+      setDpoEmailInput(data.runtimeConfig?.dpoEmail || "privacy@feri.org.pl");
+      setGeneralEmailInput(data.runtimeConfig?.generalEmail || "contact@feri.org.pl");
+      setSafeguardingEmailInput(data.runtimeConfig?.safeguardingEmail || "safeguarding@feri.org.pl");
+      const kMap: Record<string, string> = {};
+      for (const k of data.kpis || []) {
+        kMap[k.id] = k.targetValue === null || k.targetValue === undefined ? "" : String(k.targetValue);
+      }
+      setKpiDrafts(kMap);
       if (!editingPage && data.pages?.length > 0) {
         setEditingPage(structuredClone(data.pages[0]));
       }
@@ -963,32 +979,89 @@ export default function SpeakUpAdminStudioPage() {
           </div>
         )}
 
-        {/* ── 6. MEDIA REPOSITORY (MP-04) ── */}
+        {/* ── 6. MEDIA REPOSITORY & NETLIFY BLOBS UPLOAD (MP-04) ── */}
         {activeTab === "media" && (
-          <div className="card" style={{ padding: "1.5rem" }}>
-            <h2 style={{ fontSize: "1.2rem", marginBottom: "0.75rem" }}>🖼️ Secure Media Repository (Executable/Script Uploads Blocked)</h2>
-            <form
-              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.65rem", marginBottom: "1.25rem" }}
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const ok = await runAction({ action: "register_media", asset: mediaForm }, "Media asset registered");
-                if (ok) setMediaForm({ ...mediaForm, filename: "", altText: "", url: "" });
-              }}
-            >
-              <input required placeholder="Filename (e.g. toolkit-en.pdf)" value={mediaForm.filename} onChange={(e) => setMediaForm({ ...mediaForm, filename: e.target.value })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }} />
-              <input required placeholder="Mandatory Alt Text (WCAG)" value={mediaForm.altText} onChange={(e) => setMediaForm({ ...mediaForm, altText: e.target.value })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }} />
-              <select value={mediaForm.visibility} onChange={(e) => setMediaForm({ ...mediaForm, visibility: e.target.value as "public" | "private_wp6" })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }}>
-                <option value="public">Public Approved Media</option>
-                <option value="private_wp6">Private WP6 Evidence</option>
-              </select>
-              <button type="submit" className="btn btn-primary btn-sm">Register Asset</button>
-            </form>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-              {studio.media.map((m: MediaAsset) => (
-                <div key={m.id} style={{ padding: "0.65rem 0.9rem", background: "rgb(var(--color-surface-2))", borderRadius: "8px", fontSize: "0.82rem" }}>
-                  <strong>{m.filename}</strong> [{m.visibility}] · Alt: &ldquo;{m.altText}&rdquo; · Licence: {m.licence}
-                </div>
-              ))}
+          <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+            <div className="card" style={{ padding: "1.5rem" }}>
+              <h2 style={{ fontSize: "1.2rem", marginBottom: "0.5rem" }}>☁️ Direct Binary File Upload (Netlify Blobs EU Region / Local Store)</h2>
+              <p style={{ fontSize: "0.82rem", color: "rgb(var(--color-text-muted))", marginBottom: "1rem" }}>
+                Allowed: PDF, PNG, JPEG, WebP, SVG, MP3 (max 15 MB). Private WP6 files require authenticated reviewer session to view.
+              </p>
+              <form
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "0.65rem" }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!uploadFile || !uploadAlt) return;
+                  const fd = new FormData();
+                  fd.append("file", uploadFile);
+                  fd.append("altText", uploadAlt);
+                  fd.append("visibility", uploadVis);
+                  const res = await fetch("/api/media", { method: "POST", body: fd });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    notify(`Error: ${data.error || "Upload failed"}`);
+                    return;
+                  }
+                  setUploadFile(null);
+                  setUploadAlt("");
+                  notify(`Uploaded binary file '${data.asset.filename}'`);
+                  await loadStudio();
+                }}
+              >
+                <input
+                  type="file"
+                  required
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.svg,.mp3"
+                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                  style={{ padding: "0.4rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }}
+                />
+                <input
+                  required
+                  placeholder="Mandatory Alt Text (WCAG 2.2 AA)"
+                  value={uploadAlt}
+                  onChange={(e) => setUploadAlt(e.target.value)}
+                  style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }}
+                />
+                <select
+                  value={uploadVis}
+                  onChange={(e) => setUploadVis(e.target.value as "public" | "private_wp6")}
+                  style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }}
+                >
+                  <option value="public">Public Educational Asset</option>
+                  <option value="private_wp6">Private WP6 Evidence (Restricted)</option>
+                </select>
+                <button type="submit" className="btn btn-primary btn-sm">⬆️ Upload Binary File</button>
+              </form>
+            </div>
+
+            <div className="card" style={{ padding: "1.5rem" }}>
+              <h3 style={{ fontSize: "1.05rem", marginBottom: "0.75rem" }}>🖼️ External / Static Asset Metadata Registration</h3>
+              <form
+                style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.65rem", marginBottom: "1.25rem" }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await runAction({ action: "register_media", asset: mediaForm }, "Media asset registered");
+                  if (ok) setMediaForm({ ...mediaForm, filename: "", altText: "", url: "" });
+                }}
+              >
+                <input required placeholder="Filename (e.g. toolkit-en.pdf)" value={mediaForm.filename} onChange={(e) => setMediaForm({ ...mediaForm, filename: e.target.value })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }} />
+                <input required placeholder="Mandatory Alt Text (WCAG)" value={mediaForm.altText} onChange={(e) => setMediaForm({ ...mediaForm, altText: e.target.value })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }} />
+                <select value={mediaForm.visibility} onChange={(e) => setMediaForm({ ...mediaForm, visibility: e.target.value as "public" | "private_wp6" })} style={{ padding: "0.5rem", border: "1px solid rgb(var(--color-border))", borderRadius: "6px" }}>
+                  <option value="public">Public Approved Media</option>
+                  <option value="private_wp6">Private WP6 Evidence</option>
+                </select>
+                <button type="submit" className="btn btn-outline btn-sm">Register Metadata</button>
+              </form>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                {studio.media.map((m: MediaAsset) => (
+                  <div key={m.id} style={{ padding: "0.65rem 0.9rem", background: "rgb(var(--color-surface-2))", borderRadius: "8px", fontSize: "0.82rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <span><strong>{m.filename}</strong> [{m.visibility}] · Alt: &ldquo;{m.altText}&rdquo; · Licence: {m.licence}</span>
+                    {m.url && m.url !== "#" && (
+                      <a href={m.url} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm">Open ↗</a>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
@@ -1092,15 +1165,46 @@ export default function SpeakUpAdminStudioPage() {
             </div>
 
             <div className="card" style={{ padding: "1.5rem" }}>
-              <h3 style={{ fontSize: "1.05rem", marginBottom: "0.75rem" }}>KPI Indicators</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
+                <h3 style={{ fontSize: "1.05rem", margin: 0 }}>KPI Indicators & Contractual DoA Target Editor</h3>
+                {can("settings:manage") && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      const targets: Record<string, number | null> = {};
+                      for (const [kId, rawVal] of Object.entries(kpiDrafts)) {
+                        targets[kId] = rawVal.trim() === "" ? null : Number(rawVal);
+                      }
+                      runAction({ action: "save_kpi_targets", targets }, "Saved contractual DoA KPI targets");
+                    }}
+                  >
+                    💾 Save DoA Targets
+                  </button>
+                )}
+              </div>
               {studio.kpis.map((k: KpiIndicator) => (
-                <div key={k.id} style={{ padding: "0.85rem", borderBottom: "1px solid rgb(var(--color-border))", fontSize: "0.85rem", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                <div key={k.id} style={{ padding: "0.85rem", borderBottom: "1px solid rgb(var(--color-border))", fontSize: "0.85rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
                   <div>
                     <strong>{k.code} — {k.title}</strong> ({k.wpCode})
                     <div style={{ fontSize: "0.76rem", color: "rgb(var(--color-text-muted))" }}>{k.calculationMethod} · Source: {k.dataSource}</div>
                   </div>
-                  <div style={{ fontWeight: 800, color: "rgb(13,110,253)" }}>
-                    Actual: {k.actualValue} / Target: {k.targetValue === null ? "Pending DoA" : k.targetValue} ({k.unit})
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                    <span style={{ fontWeight: 800, color: "rgb(13,110,253)" }}>Actual: {k.actualValue} /</span>
+                    {can("settings:manage") ? (
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Target for ${k.code}`}
+                        placeholder="DoA Target"
+                        value={kpiDrafts[k.id] ?? ""}
+                        onChange={(e) => setKpiDrafts({ ...kpiDrafts, [k.id]: e.target.value })}
+                        style={{ width: "110px", padding: "0.35rem 0.55rem", borderRadius: "6px", border: "1px solid rgb(var(--color-border))" }}
+                      />
+                    ) : (
+                      <strong>{k.targetValue === null ? "Pending DoA" : k.targetValue}</strong>
+                    )}
+                    <span style={{ fontSize: "0.78rem", color: "rgb(var(--color-text-muted))" }}>({k.unit})</span>
                   </div>
                 </div>
               ))}
@@ -1118,21 +1222,86 @@ export default function SpeakUpAdminStudioPage() {
           </div>
         )}
 
-        {/* ── 10. PLATFORM SETTINGS & POST-2028 SUSTAINABILITY ARCHIVE MODE (MP-15) ── */}
+        {/* ── 10. PLATFORM SETTINGS, DPO CONTACTS, PASSWORDS & SUSTAINABILITY ARCHIVE MODE (MP-15) ── */}
         {activeTab === "settings" && (
-          <div className="card" style={{ padding: "1.75rem" }}>
-            <h2 style={{ fontSize: "1.25rem", marginBottom: "0.5rem" }}>⚙️ Post-Project Sustainability & Archive Configuration (June 2028+)</h2>
-            <p style={{ fontSize: "0.88rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.7, marginBottom: "1.25rem" }}>
-              Enabling <strong>Sustainability Read-Only Archive Mode</strong> freezes forms, AI endpoints, and database mutations while keeping all approved educational modules, toolkits, and EU rights resources publicly accessible at near-zero operating cost after the funded CERV period concludes.
-            </p>
-            <button
-              type="button"
-              disabled={!can("settings:manage")}
-              onClick={() => runAction({ action: "toggle_archive_mode", enabled: !studio.runtimeConfig.sustainabilityArchiveMode }, "Updated Sustainability Archive Mode")}
-              className="btn btn-primary"
-            >
-              {studio.runtimeConfig.sustainabilityArchiveMode ? "🔓 Disable Read-Only Archive Mode" : "🏛️ Activate Post-Project Read-Only Archive Mode"}
-            </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+            <div className="card" style={{ padding: "1.75rem" }}>
+              <h2 style={{ fontSize: "1.2rem", marginBottom: "0.5rem" }}>🔐 Individual Account Password Security (scrypt)</h2>
+              <p style={{ fontSize: "0.84rem", color: "rgb(var(--color-text-muted))", marginBottom: "0.85rem" }}>
+                Set an individual cryptographic <code>scrypt</code> password for <strong>{studio.session.email}</strong> (minimum 10 characters).
+              </p>
+              <form
+                style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const ok = await runAction({ action: "change_own_password", newPassword: newPasswordInput }, "Updated individual scrypt password");
+                  if (ok) setNewPasswordInput("");
+                }}
+              >
+                <input
+                  type="password"
+                  minLength={10}
+                  required
+                  placeholder="New password (min 10 chars)"
+                  value={newPasswordInput}
+                  onChange={(e) => setNewPasswordInput(e.target.value)}
+                  style={{ padding: "0.55rem 0.85rem", borderRadius: "8px", border: "1px solid rgb(var(--color-border))", minWidth: "260px" }}
+                />
+                <button type="submit" className="btn btn-primary btn-sm">Update My Password</button>
+              </form>
+            </div>
+
+            {can("settings:manage") && (
+              <div className="card" style={{ padding: "1.75rem" }}>
+                <h2 style={{ fontSize: "1.2rem", marginBottom: "0.5rem" }}>🏛️ Official Consortium DPO, Safeguarding & General Contacts</h2>
+                <form
+                  style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.75rem" }}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    runAction(
+                      {
+                        action: "save_project_contacts",
+                        dpoEmail: dpoEmailInput,
+                        generalEmail: generalEmailInput,
+                        safeguardingEmail: safeguardingEmailInput,
+                      },
+                      "Saved official consortium contact addresses"
+                    );
+                  }}
+                >
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.25rem" }}>DPO / Privacy Email</label>
+                    <input type="email" value={dpoEmailInput} onChange={(e) => setDpoEmailInput(e.target.value)} style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", border: "1px solid rgb(var(--color-border))" }} />
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.25rem" }}>Safeguarding Officer Email</label>
+                    <input type="email" value={safeguardingEmailInput} onChange={(e) => setSafeguardingEmailInput(e.target.value)} style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", border: "1px solid rgb(var(--color-border))" }} />
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: "0.25rem" }}>General Consortium Email</label>
+                    <input type="email" value={generalEmailInput} onChange={(e) => setGeneralEmailInput(e.target.value)} style={{ width: "100%", padding: "0.5rem", borderRadius: "6px", border: "1px solid rgb(var(--color-border))" }} />
+                  </div>
+                  <div style={{ display: "flex", alignItems: "flex-end" }}>
+                    <button type="submit" className="btn btn-outline btn-sm">💾 Save Official Contacts</button>
+                  </div>
+                </form>
+              </div>
+            )}
+
+            <div className="card" style={{ padding: "1.75rem" }}>
+              <h2 style={{ fontSize: "1.25rem", marginBottom: "0.5rem" }}>⚙️ Post-Project Sustainability & Archive Configuration (June 2028+)</h2>
+              <p style={{ fontSize: "0.88rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.7, marginBottom: "1.25rem" }}>
+                Enabling <strong>Sustainability Read-Only Archive Mode</strong> freezes forms, AI endpoints, and database mutations while keeping all approved educational modules, toolkits, and EU rights resources publicly accessible at near-zero operating cost after the funded CERV period concludes.
+              </p>
+              <button
+                type="button"
+                disabled={!can("settings:manage")}
+                onClick={() => runAction({ action: "toggle_archive_mode", enabled: !studio.runtimeConfig.sustainabilityArchiveMode }, "Updated Sustainability Archive Mode")}
+                className="btn btn-primary"
+              >
+                {studio.runtimeConfig.sustainabilityArchiveMode ? "🔓 Disable Read-Only Archive Mode" : "🏛️ Activate Post-Project Read-Only Archive Mode"}
+              </button>
+            </div>
           </div>
         )}
 

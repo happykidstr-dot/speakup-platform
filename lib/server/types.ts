@@ -22,6 +22,7 @@ export interface AdminUser {
   assignedLocales: SupportedLocale[];
   assignedWps: string[];
   active: boolean;
+  passwordHash?: string; // Individual scrypt password hash (scrypt:<saltHex>:<hashHex>)
 }
 
 export interface AuditLogEntry {
@@ -451,6 +452,10 @@ export interface CmsDatabaseSchema {
     sustainabilityArchiveMode: boolean;
     allowLocalDemoLogin: boolean;
     activeOpenLicence: string;
+    dpoEmail?: string;
+    generalEmail?: string;
+    safeguardingEmail?: string;
+    partnerOverrides?: Partial<Record<PartnerId, { contactEmail?: string; logoUrl?: string; verified?: boolean }>>;
     updatedAt: string;
   };
   users: AdminUser[];
