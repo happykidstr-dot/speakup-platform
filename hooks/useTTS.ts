@@ -1,7 +1,7 @@
 'use client';
 import { useState, useCallback, useRef, useEffect } from 'react';
 
-export type TTSLocale = 'en' | 'pl' | 'ro' | 'cz' | 'et';
+export type TTSLocale = 'en' | 'pl' | 'ro' | 'cs' | 'et';
 
 export interface UseTTSOptions {
   /** Default speech rate (0.5 – 2). Default: 1 */
@@ -31,11 +31,12 @@ export interface UseTTSReturn {
   setRate: (r: number) => void;
 }
 
-const LANG_MAP: Record<TTSLocale, string> = {
+const LANG_MAP: Record<string, string> = {
   en: 'en-GB', // UK Accent as explicitly requested
   pl: 'pl-PL', // Polish
   ro: 'ro-RO', // Romanian
-  cz: 'cs-CZ', // Czech
+  cs: 'cs-CZ', // Czech (ISO 639-1)
+  cz: 'cs-CZ', // Legacy alias
   et: 'et-EE', // Estonian
 };
 

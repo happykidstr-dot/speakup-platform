@@ -1,35 +1,26 @@
 # Changelog — SpeakUP against Hate Platform
 
-All notable changes to the **SpeakUP against Hate** platform are documented in this file.  
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and tracks the SpeakUP V2.0 Master Prompt programme (`MP-00` – `MP-16`).
+## [2.0.0-rc1] — 2026-11-28 (`v2-dev` Branch — Production Untouched)
 
----
+### Added
+- **SpeakUP Admin Studio (`/admin`) & API Layer (`MP-04`, `MP-05`, `MP-08`, `MP-12`):**
+  - 9-role & partner-scoped RBAC (`lib/server/auth.ts`) with HMAC-SHA256 `HttpOnly` session cookies (`speakup_studio_session`).
+  - Dynamic 30-block page builder (`components/DynamicBlockRenderer.tsx`, `/p/[slug]`), immutable page revision history with 1-click rollback, and immutable audit logs.
+  - Multilingual content-group linking across `en`, `pl`, `ro`, `cs`, `et` with automatic `isOutdated` flagging when English source pages update and a shared glossary manager.
+  - Private WP6 dissemination evidence workspace (`WP6-PARTNER-NNN`) with reviewer verification and UTF-8 BOM CSV exports (`/api/admin/export`).
+- **Digital Learning Academy & Learner Tracker (`MP-06`):**
+  - Structured `Unit → Lesson → Case Study → Interactive Activities` (`mcq`, `true_false`, `scenario_decision`, keyboard-accessible `sorting`, and local `reflection`) plus Pre-Check & Post-Assessment in `ModulePageClient.tsx`.
+  - Anonymous on-device `My Learning & Certificates` hub (`/learn/my-learning`) locking certificates until all 6 modules are published and passed.
+- **Educators, Resource Library, Research, Help & Impact Hubs (`MP-07` – `MP-12`):**
+  - Institutional School & Youth NGO Network registration form (`/educators#join`) with zero student PII.
+  - Multi-filter Resource Library (`/resources`) with cookieless interaction counters.
+  - Guarded Responsible AI Learning Lab (`/toolkit`, `/api/ai/assist`) for Tools A–F with server-side Kill-Switch (disabled by default), rate limiting, PII & prompt-injection filters, and zero prompt retention.
+  - Research & Good Practices Observatory (`/research`), 4-Country & EU Help Centre (`/help-centre`), and Public Impact & Transparency Observatory (`/impact`).
+- **Accessibility, GDPR, Safeguarding & Sustainability (`MP-13` – `MP-15`):**
+  - Restricted non-emergency Safeguarding Concern form (`/legal/safeguarding`) and full Legal Trust Centre (`/legal/privacy`, `/legal/gdpr`, `/legal/cookies`, `/legal/ai-transparency`, `/legal/terms`, `/legal/licensing`, `/accessibility`).
+  - Post-Project 5-Year Sustainability Read-Only Archive Mode (`423 Locked` on dynamic submissions/AI) toggleable from `/admin`.
+  - End-to-end automated verification suite (`scripts/verify-v2.mjs` — `53/53 PASSED`).
 
-## [Unreleased — V2.0 Programme Initialisation] - 2026-11-28
-
-### Added (`MP-00` & `MP-01`)
-- **Governance & Programme Registers (`MP-00`):**
-  - `MASTER_TASK_REGISTER.md` — Central orchestrator tracking all 17 Master Prompts (`MP-00`–`MP-16`) and granular tasks with strict acceptance gates.
-  - `docs/DEVELOPMENT_LOG.md` — Chronological engineering log, architectural decisions, and phase checkpoints.
-  - `docs/ARCHITECTURE.md` — As-is V1 static export analysis and target V2 modular architecture (Next.js 16 App Router, RBAC CMS, Multilingual `en/pl/ro/cs/et`, WP6 Dissemination, Safe AI Proxy, WCAG 2.2 AA).
-  - `docs/QA_REPORT.md` — Living quality assurance baseline and test execution tracker.
-  - `docs/SECURITY_REGISTER.md` — Security, GDPR privacy-by-design, and child-safeguarding (`12–18`) risk register.
-  - `docs/CONTENT_REGISTER.md` — Inventory of all platform content items mapped to the 7-stage publication lifecycle (`Draft`, `Under Review`, `Translation Required`, `Approved`, `Scheduled`, `Published`, `Archived`) and verification status.
-- **Complete Platform Audit & Backup Deliverables (`MP-01`):**
-  - `docs/PLATFORM_AUDIT_REPORT.md` — Full technical, functional, UX, i18n, accessibility, SEO, and compliance audit (`P0`–`P3` findings).
-  - `docs/PAGE_INVENTORY.md` — Complete route-by-route inventory covering existing pages, dynamic segments, and 6 missing `404` targets.
-  - `docs/FUNCTIONAL_TEST_REGISTER.md` — Verification results for every route, navigation link, button, form, quiz, download trigger, language switch, and accessibility control.
-  - `docs/DATABASE_ARCHITECTURE.md` — Current storage audit (`localStorage` + static TS files) and target V2 relational + blob schema supporting CMS blocks, translations, Academy, Resources, WP6 Dissemination Evidence, Pact, AI safety logs, and KPI Observatory.
-  - `docs/BACKUP_AND_ROLLBACK_PLAN.md` — Source code, Netlify production deployment reference, database/media backup procedures, and zero-downtime rollback runbook.
-  - `docs/PRIORITISED_DEVELOPMENT_BACKLOG.md` — Dependency-ordered `P0`–`P3` engineering backlog mapped across `MP-02` through `MP-15`.
-
-### Changed
-- **Zero production or functional code changes made during `MP-00` / `MP-01`**, strictly preserving the live baseline (`https://speakup-platform.netlify.app/`) prior to `MP-02` execution.
-
----
-
-## [0.1.0 — V1 Baseline Audited State] - Prior to V2 Programme
-- Initial Next.js `16.2.2` (`output: 'export'`) static multi-page frontend deployed to Netlify (`out/`).
-- Client-side 5-language dictionary (`lib/translations.ts` using `en`, `pl`, `ro`, `cz`, `et`) via `LanguageContext` + `localStorage`.
-- Pages implemented: `/` (Home), `/about`, `/learn`, `/learn/modules/[id]` (`01`–`02` populated, `03`–`06` fallback), `/educators`, `/toolkit`, `/community`, `/news`, `/policy`, `/contact`, and `not-found.tsx`.
-- Client-side Accessibility Toolkit (`AccessibilityToolbar.tsx`, `useAccessibility.ts`, `useTTS.ts`, `useSTT.ts`) and EU CERV footer disclaimer card (`Footer.tsx`).
+### Fixed & Removed
+- Fixed Next.js 16 async `params` crash on `/learn/modules/[id]`, false `100%` progress on unpublished modules `03–06`, non-ISO `cz` language code (migrated to `cs`), broken SVG colour-vision filters, duplicate `#main-content` IDs, broken `404` legal/resource/pact links, and unverified placeholder metrics.
+- Removed unused legacy root scripts (`update-disclaimer-trans.js`, `update-toolbar.js`, `update-trans.js`) on `v2-dev`.

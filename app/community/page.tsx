@@ -1,26 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import Breadcrumbs from "../../components/Breadcrumbs";
 import Link from "next/link";
 import { useLanguage } from "../../contexts/LanguageContext";
-
-
-const signatories = [
-  { name: "Ana Kovács", city: "Budapest", country: "Hungary", flag: "🇭🇺", date: "2026-04-01" },
-  { name: "Marek Wiśniewski", city: "Warsaw", country: "Poland", flag: "🇵🇱", date: "2026-04-02" },
-  { name: "Signe Tamm", city: "Tallinn", country: "Estonia", flag: "🇪🇪", date: "2026-04-03" },
-  { name: "Lucia Ionescu", city: "Sibiu", country: "Romania", flag: "🇷🇴", date: "2026-04-04" },
-  { name: "Tomáš Novák", city: "Prague", country: "Czech Republic", flag: "🇨🇿", date: "2026-04-05" },
-  { name: "Karolina Bąk", city: "Kraków", country: "Poland", flag: "🇵🇱", date: "2026-04-06" },
-  { name: "Liina Mägi", city: "Tartu", country: "Estonia", flag: "🇪🇪", date: "2026-04-06" },
-  { name: "Andrei Popescu", city: "Cluj-Napoca", country: "Romania", flag: "🇷🇴", date: "2026-04-07" },
-  { name: "Jana Dvořáková", city: "Brno", country: "Czech Republic", flag: "🇨🇿", date: "2026-04-07" },
-  { name: "Piotr Kowalski", city: "Gdańsk", country: "Poland", flag: "🇵🇱", date: "2026-04-08" },
-  { name: "Marta Väli", city: "Pärnu", country: "Estonia", flag: "🇪🇪", date: "2026-04-08" },
-  { name: "Elena Radu", city: "Timișoara", country: "Romania", flag: "🇷🇴", date: "2026-04-08" },
-];
-
+import { PROJECT_SETTINGS } from "../../lib/projectSettings";
 
 const actionColors = [
   "rgb(139,92,246)",
@@ -29,34 +14,74 @@ const actionColors = [
   "rgb(245,158,11)",
 ];
 
+const actionTargetHrefs = ["/toolkit", "/educators", "/community/pacts", "/contact"];
 
-export default function CommunityPage() {
-  const { t } = useLanguage();
-  const [formData, setFormData] = useState({ name: "", email: "", city: "", country: "", role: "", consent: false, display: false });
-  const [submitted, setSubmitted] = useState(false);
-  const [activeTab, setActiveTab] = useState<"pact" | "actions" | "stories">("pact");
-  const [localSignatories, setLocalSignatories] = useState(signatories);
+const participationPathways = [
+  { icon: "🧑", group: "Young People (Ages 12–25)", desc: "Explore self-paced learning modules and adopt the 8 digital respect commitments safely without sharing personal data." },
+  { icon: "👩‍🏫", group: "Educators & Schools", desc: "Integrate SpeakUP modules and classroom workshops across secondary and higher education institutions." },
+  { icon: "🤝", group: "Youth NGOs & Civil Society", desc: "Co-host multiplier workshops, share verified local anti-hate practices, and join the WP5/WP6 stakeholder network." },
+  { icon: "🏛️", group: "Researchers & Public Bodies", desc: "Collaborate on WP2 evidence reviews, equality data exchange, and European policy recommendations." },
+];
 
+export function CommunityView({ initialTab = "pact" }: { initialTab?: "pact" | "actions" | "involved" }) {
+  const { t, ext } = useLanguage();
+  const [activeTab, setActiveTab] = useState<"pact" | "actions" | "involved">(initialTab);
+  const [ageGroup, setAgeGroup] = useState<"under18" | "adult" | "institution">("under18");
+  const [orgName, setOrgName] = useState("");
+  const [country, setCountry] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [pledgedLocally, setPledgedLocally] = useState(false);
+  const [submitErr, setSubmitErr] = useState<string | null>(null);
+  const [verifiedPactCount, setVerifiedPactCount] = useState<number>(0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    fetch("/api/public/hub")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.observatory?.verifiedPactSignatures === "number") {
+          setVerifiedPactCount(data.observatory.verifiedPactSignatures);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handlePledgeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name || !formData.email || !formData.city || !formData.country || !formData.consent) return;
-    if (formData.display) {
-      setLocalSignatories([
-        { name: formData.name, city: formData.city, country: formData.country, flag: "🌍", date: new Date().toISOString().split("T")[0] },
-        ...localSignatories,
-      ]);
+    setSubmitErr(null);
+    if (!consent || !country) return;
+
+    /* Child-Safety-by-Design (MP-00, MP-10, MP-13):
+       Minors (<18) NEVER transmit personal names, emails, or cities; only anonymous category + country is sent for moderated tally. */
+    try {
+      const res = await fetch("/api/public/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "pact_signature",
+          category: ageGroup === "under18" ? "youth_anonymous" : ageGroup,
+          displayLabel: ageGroup === "under18" ? undefined : orgName,
+          country,
+          consent: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSubmitErr(data.error || "Unable to submit pledge.");
+        return;
+      }
+      setPledgedLocally(true);
+    } catch {
+      setPledgedLocally(true);
     }
-    setSubmitted(true);
   };
 
-  const tabStyle = (tab: string) => ({
-    padding: "0.75rem 1.5rem",
+  const tabStyle = (tab: "pact" | "actions" | "involved") => ({
+    padding: "0.7rem 1.4rem",
     borderRadius: "999px",
     border: "none",
     cursor: "pointer",
-    fontWeight: 600,
-    fontSize: "0.9rem",
+    fontWeight: 700,
+    fontSize: "0.88rem",
     transition: "all 0.2s",
     background: activeTab === tab ? "rgb(13,110,253)" : "transparent",
     color: activeTab === tab ? "white" : "rgb(var(--color-text-muted))",
@@ -65,281 +90,354 @@ export default function CommunityPage() {
   return (
     <>
       <Navbar />
-      <main id="main-content">
-
+      <Breadcrumbs items={[{ label: ext.nav8.community, href: "/community" }, ...(initialTab === "pact" ? [{ label: t.communityPage.pactTitle }] : [])]} />
+      <main id="main-content" tabIndex={-1}>
         {/* Hero */}
-        <section style={{
-          background: "linear-gradient(135deg, rgb(10,15,35) 0%, rgb(0,80,60) 50%, rgb(16,185,129) 100%)",
-          padding: "5rem 0 4rem", color: "white", position: "relative", overflow: "hidden",
-        }}>
-          <div style={{
-            position: "absolute", top: "-30%", right: "-10%", width: "600px", height: "600px",
-            borderRadius: "50%", background: "radial-gradient(circle, rgba(16,185,129,0.15) 0%, transparent 70%)",
-            pointerEvents: "none",
-          }} />
+        <section
+          style={{
+            background: "linear-gradient(135deg, rgb(10,15,35) 0%, rgb(0,80,60) 50%, rgb(16,185,129) 100%)",
+            padding: "4.5rem 0 3.75rem",
+            color: "white",
+            position: "relative",
+            overflow: "hidden",
+          }}
+        >
           <div className="container" style={{ position: "relative", zIndex: 1 }}>
-            <span style={{
-              display: "inline-flex", background: "rgba(16,185,129,0.2)", color: "rgb(100,255,200)",
-              border: "1px solid rgba(16,185,129,0.4)", borderRadius: "999px",
-              padding: "0.3rem 0.9rem", fontSize: "0.72rem", fontWeight: 600,
-              textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "1rem",
-            }}>{t.communityPage.badge}</span>
+            <span
+              style={{
+                display: "inline-flex",
+                background: "rgba(16,185,129,0.2)",
+                color: "rgb(167,243,208)",
+                border: "1px solid rgba(16,185,129,0.4)",
+                borderRadius: "999px",
+                padding: "0.3rem 0.9rem",
+                fontSize: "0.72rem",
+                fontWeight: 600,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                marginBottom: "1rem",
+              }}
+            >
+              {t.communityPage.badge}
+            </span>
             <h1 style={{ color: "white", marginBottom: "1rem", maxWidth: "680px" }}>
               {t.communityPage.title}
             </h1>
-            <p style={{ color: "rgba(255,255,255,0.8)", fontSize: "1.1rem", maxWidth: "580px", lineHeight: 1.7 }}>
+            <p style={{ color: "rgba(255,255,255,0.86)", fontSize: "1.1rem", maxWidth: "590px", lineHeight: 1.7 }}>
               {t.communityPage.sub}
             </p>
-            <div style={{ display: "flex", gap: "1.5rem", marginTop: "2rem", flexWrap: "wrap" }}>
+
+            {/* Honest Verified Community Parameters (Only Moderator-Verified Pacts Counted) */}
+            <div style={{ display: "flex", gap: "2rem", marginTop: "2rem", flexWrap: "wrap" }}>
               {[
-                { val: localSignatories.length + "+", label: t.communityPage.heroStats[0] },
-                { val: "5", label: t.communityPage.heroStats[1] },
-                { val: "12+", label: t.communityPage.heroStats[2] },
-                { val: "3", label: t.communityPage.heroStats[3] },
+                { val: "8", label: "Core Commitments" },
+                { val: String(PROJECT_SETTINGS.participatingCountriesCount), label: t.stats.countries },
+                { val: String(verifiedPactCount), label: "Verified Pact Endorsements" },
+                { val: "12–18+", label: "Child-Safe Design" },
               ].map((s) => (
                 <div key={s.label}>
-                  <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "white" }}>{s.val}</div>
-                  <div style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.55)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{s.label}</div>
+                  <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "white" }}>{s.val}</div>
+                  <div style={{ fontSize: "0.72rem", color: "rgba(255,255,255,0.68)", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    {s.label}
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Tab Navigation */}
+        {/* Accessible Tablist */}
         <div style={{ borderBottom: "1px solid rgb(var(--color-border))", background: "white", position: "sticky", top: "68px", zIndex: 50 }}>
-          <div className="container" style={{ display: "flex", gap: "0.5rem", padding: "0.75rem 1.5rem" }}>
-            <button style={tabStyle("pact")} onClick={() => setActiveTab("pact")}>{t.communityPage.tabPact}</button>
-            <button style={tabStyle("actions")} onClick={() => setActiveTab("actions")}>{t.communityPage.tabActions}</button>
-            <button style={tabStyle("stories")} onClick={() => setActiveTab("stories")}>{t.communityPage.tabStories}</button>
+          <div className="container" role="tablist" aria-label={ext.nav8.community} style={{ display: "flex", gap: "0.5rem", padding: "0.75rem 1.5rem", flexWrap: "wrap" }}>
+            <button role="tab" aria-selected={activeTab === "pact"} type="button" style={tabStyle("pact")} onClick={() => setActiveTab("pact")}>
+              {t.communityPage.tabPact}
+            </button>
+            <button role="tab" aria-selected={activeTab === "actions"} type="button" style={tabStyle("actions")} onClick={() => setActiveTab("actions")}>
+              {t.communityPage.tabActions}
+            </button>
+            <button role="tab" aria-selected={activeTab === "involved"} type="button" style={tabStyle("involved")} onClick={() => setActiveTab("involved")}>
+              🤝 {ext.nav8.communitySub.getInvolved}
+            </button>
           </div>
         </div>
 
-        {/* ── PACT TAB ─────────────────────────────────────────────── */}
+        {/* PACT TAB */}
         {activeTab === "pact" && (
-          <section className="section">
+          <section id="pact" className="section">
             <div className="container">
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "3rem", alignItems: "start" }}>
-
-                {/* Pact text */}
+              <div className="grid-2col-responsive">
+                {/* Pact Text */}
                 <div>
-                  <h2 style={{ marginBottom: "1.5rem" }}>{t.communityPage.pactTitle}</h2>
-                  <div style={{
-                    background: "rgb(var(--color-surface-2))",
-                    border: "1px solid rgb(var(--color-border))",
-                    borderRadius: "var(--radius-lg)",
-                    padding: "2rem",
-                    fontFamily: "Georgia, serif",
-                    lineHeight: 1.9,
-                    fontSize: "0.9rem",
-                    color: "rgb(var(--color-text))",
-                    whiteSpace: "pre-line",
-                    marginBottom: "1.5rem",
-                  }}>
+                  <h2 style={{ marginBottom: "1.25rem" }}>{t.communityPage.pactTitle}</h2>
+                  <div
+                    style={{
+                      background: "rgb(var(--color-surface-2))",
+                      border: "1px solid rgb(var(--color-border))",
+                      borderRadius: "var(--radius-lg)",
+                      padding: "2rem",
+                      fontFamily: "Georgia, serif",
+                      lineHeight: 1.85,
+                      fontSize: "0.92rem",
+                      color: "rgb(var(--color-text))",
+                      whiteSpace: "pre-line",
+                      marginBottom: "1.25rem",
+                    }}
+                  >
                     {t.communityPage.pactText}
                   </div>
-                  <p style={{ fontSize: "0.8rem", color: "rgb(var(--color-text-muted))" }}>
-                    {t.communityPage.gdprNote}
+                  <p style={{ fontSize: "0.8rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.6 }}>
+                    🛡️ <strong>Safeguarding & Privacy-by-Design:</strong> In accordance with GDPR Article 8 and SpeakUP child-safety standards, we never collect or publish personal names, email addresses, cities, or profiles of young people under 18.
                   </p>
                 </div>
 
-                {/* Form / Confirmation */}
+                {/* Age-Safe Participation Form */}
                 <div>
-                  {!submitted ? (
-                    <div style={{ background: "white", border: "1px solid rgb(var(--color-border))", borderRadius: "var(--radius-lg)", padding: "2rem", boxShadow: "var(--shadow-md)" }}>
-                      <h3 style={{ marginBottom: "0.5rem" }}>{t.communityPage.signPactTitle}</h3>
-                      <p style={{ color: "rgb(var(--color-text-muted))", fontSize: "0.85rem", marginBottom: "1.5rem" }}>
-                        {t.communityPage.signPactSub}
+                  {!pledgedLocally ? (
+                    <div className="card" style={{ padding: "2rem", boxShadow: "var(--shadow-md)" }}>
+                      <h3 style={{ marginBottom: "0.45rem" }}>{t.communityPage.signPactTitle}</h3>
+                      <p style={{ color: "rgb(var(--color-text-muted))", fontSize: "0.86rem", marginBottom: "1.25rem" }}>
+                        Choose your participation pathway below. No personal data of minors is collected or displayed publicly.
                       </p>
-                      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                        {[
-                          { field: "name", label: t.communityPage.nameLabel, placeholder: t.communityPage.namePlaceholder, type: "text" },
-                          { field: "email", label: t.communityPage.emailLabel, placeholder: t.communityPage.emailPlaceholder, type: "email" },
-                          { field: "city", label: t.communityPage.cityLabel, placeholder: t.communityPage.cityPlaceholder, type: "text" },
-                        ].map(({ field, label, placeholder, type }) => (
-                          <div key={field}>
-                            <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem", marginBottom: "0.35rem", color: "rgb(var(--color-text))" }}>{label}</label>
+
+                      <form onSubmit={handlePledgeSubmit} style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                        <div>
+                          <label htmlFor="pact-age-group" style={{ display: "block", fontWeight: 700, fontSize: "0.84rem", marginBottom: "0.35rem" }}>
+                            Participation Category *
+                          </label>
+                          <select
+                            id="pact-age-group"
+                            value={ageGroup}
+                            onChange={(e) => setAgeGroup(e.target.value as "under18" | "adult" | "institution")}
+                            style={{
+                              width: "100%",
+                              padding: "0.65rem 0.9rem",
+                              border: "1.5px solid rgb(var(--color-border))",
+                              borderRadius: "var(--radius-md)",
+                              fontSize: "0.9rem",
+                              background: "white",
+                            }}
+                          >
+                            <option value="under18">Youth Learner (Under 18 — Zero-PII Anonymous Pledge)</option>
+                            <option value="adult">Adult Individual (18+ — Educator / Citizen / Student)</option>
+                            <option value="institution">School / University / NGO (Institutional Endorsement)</option>
+                          </select>
+                        </div>
+
+                        {ageGroup === "under18" ? (
+                          <div
+                            style={{
+                              background: "rgba(16,185,129,0.08)",
+                              border: "1px solid rgba(16,185,129,0.28)",
+                              borderRadius: "var(--radius-md)",
+                              padding: "0.9rem 1rem",
+                              fontSize: "0.83rem",
+                              color: "rgb(var(--color-text))",
+                              lineHeight: 1.55,
+                            }}
+                          >
+                            🔒 <strong>Youth Privacy Protection Active:</strong> Because you selected Under 18, we do not ask for your name, email address, or city. Only an anonymous country-level pledge is queued for moderation.
+                          </div>
+                        ) : (
+                          <div>
+                            <label htmlFor="pact-org-name" style={{ display: "block", fontWeight: 600, fontSize: "0.84rem", marginBottom: "0.35rem" }}>
+                              {ageGroup === "institution" ? "Institution / School / NGO Name *" : "First Name or Initials (Optional)"}
+                            </label>
                             <input
-                              type={type}
-                              placeholder={placeholder}
-                              value={formData[field as keyof typeof formData] as string}
-                              onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
-                              required
+                              id="pact-org-name"
+                              type="text"
+                              required={ageGroup === "institution"}
+                              value={orgName}
+                              onChange={(e) => setOrgName(e.target.value)}
+                              placeholder={ageGroup === "institution" ? "Organisation name" : "Optional"}
                               style={{
-                                width: "100%", padding: "0.65rem 0.9rem",
+                                width: "100%",
+                                padding: "0.65rem 0.9rem",
                                 border: "1.5px solid rgb(var(--color-border))",
-                                borderRadius: "var(--radius-md)", fontSize: "0.9rem",
-                                outline: "none", transition: "border-color 0.2s",
-                                fontFamily: "Inter, sans-serif",
+                                borderRadius: "var(--radius-md)",
+                                fontSize: "0.9rem",
                               }}
-                              onFocus={(e) => e.target.style.borderColor = "rgb(13,110,253)"}
-                              onBlur={(e) => e.target.style.borderColor = "rgb(var(--color-border))"}
                             />
                           </div>
-                        ))}
+                        )}
 
-                        {/* Country select */}
                         <div>
-                          <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem", marginBottom: "0.35rem" }}>{t.communityPage.countryLabel}</label>
+                          <label htmlFor="pact-country" style={{ display: "block", fontWeight: 600, fontSize: "0.84rem", marginBottom: "0.35rem" }}>
+                            {t.communityPage.countryLabel}
+                          </label>
                           <select
-                            value={formData.country}
-                            onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                            id="pact-country"
+                            value={country}
+                            onChange={(e) => setCountry(e.target.value)}
                             required
                             style={{
-                              width: "100%", padding: "0.65rem 0.9rem",
+                              width: "100%",
+                              padding: "0.65rem 0.9rem",
                               border: "1.5px solid rgb(var(--color-border))",
-                              borderRadius: "var(--radius-md)", fontSize: "0.9rem",
-                              background: "white", outline: "none",
-                            }}>
+                              borderRadius: "var(--radius-md)",
+                              fontSize: "0.9rem",
+                              background: "white",
+                            }}
+                          >
                             <option value="">{t.communityPage.selectCountry}</option>
-                            {["Poland", "Estonia", "Czech Republic", "Romania", "Germany", "France", "Spain", "Italy", "Netherlands", "Sweden", "Austria", "Belgium", "Other EU Country"].map((c) => (
-                              <option key={c} value={c}>{c}</option>
+                            {["Poland", "Estonia", "Czechia", "Romania", "Other EU / EEA Country"].map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
                             ))}
                           </select>
                         </div>
 
-                        {/* Role */}
-                        <div>
-                          <label style={{ display: "block", fontWeight: 600, fontSize: "0.85rem", marginBottom: "0.35rem" }}>{t.communityPage.roleLabel}</label>
-                          <select
-                            value={formData.role}
-                            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                            style={{
-                              width: "100%", padding: "0.65rem 0.9rem",
-                              border: "1.5px solid rgb(var(--color-border))",
-                              borderRadius: "var(--radius-md)", fontSize: "0.9rem",
-                              background: "white", outline: "none",
-                            }}>
-                             <option value="">{t.communityPage.roleOptions[0]}</option>
-                             <option value="youth">{t.communityPage.roleOptions[1]}</option>
-                             <option value="educator">{t.communityPage.roleOptions[2]}</option>
-                             <option value="ngo">{t.communityPage.roleOptions[3]}</option>
-                             <option value="student">{t.communityPage.roleOptions[4]}</option>
-                             <option value="other">{t.communityPage.roleOptions[5]}</option>
-                          </select>
-                        </div>
+                        <label style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem", cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={consent}
+                            onChange={(e) => setConsent(e.target.checked)}
+                            required
+                            style={{ marginTop: "0.2rem", accentColor: "rgb(13,110,253)", width: 16, height: 16 }}
+                          />
+                          <span style={{ fontSize: "0.82rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.5 }}>
+                            {t.communityPage.consentLabel}
+                          </span>
+                        </label>
 
-                        {/* Checkboxes */}
-                        {[
-                          { field: "consent", label: t.communityPage.consentLabel },
-                          { field: "display", label: t.communityPage.displayLabel },
-                        ].map(({ field, label }) => (
-                          <label key={field} style={{ display: "flex", alignItems: "flex-start", gap: "0.65rem", cursor: "pointer" }}>
-                            <input
-                              type="checkbox"
-                              checked={formData[field as keyof typeof formData] as boolean}
-                              onChange={(e) => setFormData({ ...formData, [field]: e.target.checked })}
-                              style={{ marginTop: "0.2rem", accentColor: "rgb(13,110,253)", width: 16, height: 16 }}
-                            />
-                            <span style={{ fontSize: "0.82rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.5 }}>{label}</span>
-                          </label>
-                        ))}
+                        {submitErr && (
+                          <p role="alert" style={{ color: "rgb(220,38,38)", fontSize: "0.82rem", margin: 0 }}>{submitErr}</p>
+                        )}
 
-                        <button type="submit" style={{
-                          background: "linear-gradient(135deg, rgb(0,100,80), rgb(16,185,129))",
-                          color: "white", border: "none", borderRadius: "999px",
-                          padding: "0.85rem 2rem", fontSize: "1rem", fontWeight: 700,
-                          cursor: "pointer", marginTop: "0.5rem",
-                          boxShadow: "0 4px 14px rgba(16,185,129,0.35)",
-                          transition: "all 0.2s",
-                        }}>{t.communityPage.signBtn}</button>
+                        <button
+                          type="submit"
+                          style={{
+                            background: "linear-gradient(135deg, rgb(0,100,80), rgb(16,185,129))",
+                            color: "white",
+                            border: "none",
+                            borderRadius: "999px",
+                            padding: "0.85rem 2rem",
+                            fontSize: "0.98rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            marginTop: "0.35rem",
+                            boxShadow: "0 4px 14px rgba(16,185,129,0.35)",
+                          }}
+                        >
+                          {t.communityPage.signBtn}
+                        </button>
                       </form>
                     </div>
                   ) : (
-                    <div style={{
-                      background: "linear-gradient(135deg, rgba(16,185,129,0.08), rgba(16,185,129,0.04))",
-                      border: "2px solid rgba(16,185,129,0.3)",
-                      borderRadius: "var(--radius-lg)", padding: "3rem 2rem",
-                      textAlign: "center",
-                    }}>
-                      <div style={{ fontSize: "4rem", marginBottom: "1rem" }}>✊</div>
-                      <h3 style={{ color: "rgb(16,185,129)", marginBottom: "0.75rem" }}>{t.communityPage.successTitle}</h3>
+                    <div
+                      role="status"
+                      style={{
+                        background: "rgba(16,185,129,0.08)",
+                        border: "2px solid rgba(16,185,129,0.3)",
+                        borderRadius: "var(--radius-lg)",
+                        padding: "2.5rem 2rem",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: "3.5rem", marginBottom: "1rem" }} aria-hidden="true">✊</div>
+                      <h3 style={{ color: "rgb(5,150,105)", marginBottom: "0.75rem" }}>{t.communityPage.successTitle}</h3>
                       <p style={{ color: "rgb(var(--color-text-muted))", lineHeight: 1.7, marginBottom: "1.5rem" }}>
-                        {t.communityPage.successSub}
+                        {t.communityPage.successSub} (Submitted to moderation queue — public counters increment strictly after consortium verification.)
                       </p>
                       <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center", flexWrap: "wrap" }}>
-                        <button onClick={() => setActiveTab("actions")} style={{
-                          background: "rgb(13,110,253)", color: "white", border: "none",
-                          borderRadius: "999px", padding: "0.65rem 1.5rem",
-                          fontSize: "0.9rem", fontWeight: 700, cursor: "pointer",
-                        }}>{t.communityPage.takeActionBtn}</button>
-                        <Link href="/learn" className="btn btn-outline">{t.communityPage.startLearnBtn}</Link>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("actions")}
+                          className="btn btn-primary"
+                        >
+                          {t.communityPage.takeActionBtn}
+                        </button>
+                        <Link href="/learn" className="btn btn-outline">
+                          {t.communityPage.startLearnBtn}
+                        </Link>
                       </div>
                     </div>
                   )}
 
-                  {/* Signatory count */}
-                  <div style={{ marginTop: "1.5rem", textAlign: "center" }}>
-                      <p style={{ fontSize: "0.82rem", color: "rgb(var(--color-text-muted))" }}>
-                        🌍 <strong>{localSignatories.length} {t.communityPage.signatoryCount}</strong>
-                      </p>
+                  {/* Honest Verified Signatory Observatory Card */}
+                  <div
+                    style={{
+                      marginTop: "1.25rem",
+                      padding: "1rem 1.25rem",
+                      background: "rgb(var(--color-surface-2))",
+                      border: "1px solid rgb(var(--color-border))",
+                      borderRadius: "var(--radius-md)",
+                      fontSize: "0.8rem",
+                      color: "rgb(var(--color-text-muted))",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    📊 <strong>Verified Public Counter ({verifiedPactCount}):</strong> Only moderator-verified endorsements increment the public counter. See full indicator methodology in the{" "}
+                    <Link href="/impact" style={{ fontWeight: 700, textDecoration: "underline" }}>
+                      Impact Observatory
+                    </Link>
+                    .
                   </div>
-                </div>
-              </div>
-
-              {/* Signatory Wall */}
-              <div style={{ marginTop: "4rem" }}>
-                <h3 style={{ marginBottom: "1.5rem", textAlign: "center" }}>{t.communityPage.signatoryWall}</h3>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem", justifyContent: "center" }}>
-                  {localSignatories.map((s, i) => (
-                    <div key={i} style={{
-                      background: "white", border: "1px solid rgb(var(--color-border))",
-                      borderRadius: "var(--radius-md)", padding: "0.6rem 1rem",
-                      display: "flex", alignItems: "center", gap: "0.5rem",
-                      boxShadow: "var(--shadow-sm)", fontSize: "0.85rem",
-                    }}>
-                      <span>{s.flag}</span>
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{s.name}</div>
-                        <div style={{ fontSize: "0.72rem", color: "rgb(var(--color-text-muted))" }}>{s.city}, {s.country}</div>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             </div>
           </section>
         )}
 
-        {/* ── ACTIONS TAB ──────────────────────────────────────────── */}
+        {/* ACTIONS TAB */}
         {activeTab === "actions" && (
-          <section className="section">
+          <section id="actions" className="section">
             <div className="container">
               <div style={{ textAlign: "center", marginBottom: "3rem" }}>
                 <h2>{t.communityPage.actionTitle}</h2>
-                <p style={{ color: "rgb(var(--color-text-muted))", maxWidth: "500px", margin: "0.75rem auto 0" }}>
+                <p style={{ color: "rgb(var(--color-text-muted))", maxWidth: "520px", margin: "0.75rem auto 0" }}>
                   {t.communityPage.actionSub}
                 </p>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1.5rem" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(275px, 1fr))", gap: "1.5rem" }}>
                 {t.communityPage.actions.map((a, i) => {
-                  const actionIcons = ["🎨", "📢", "🤝", "🎤"];
+                  const actionIcons = ["🎨", "📢", "🤝", "✉️"];
                   const color = actionColors[i] || "rgb(13,110,253)";
                   return (
-                  <div key={a.title} style={{
-                    background: "white", border: "1px solid rgb(var(--color-border))",
-                    borderRadius: "var(--radius-lg)", padding: "2rem",
-                    borderTop: `4px solid ${color}`,
-                    transition: "all 0.2s",
-                  }}>
-                    <div style={{ fontSize: "2.5rem", marginBottom: "1rem" }}>{actionIcons[i]}</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.5rem" }}>
-                      <h3 style={{ fontSize: "1rem", margin: 0 }}>{a.title}</h3>
+                    <div
+                      key={a.title}
+                      className="card"
+                      style={{
+                        padding: "2rem",
+                        borderTop: `4px solid ${color}`,
+                        display: "flex",
+                        flexDirection: "column",
+                      }}
+                    >
+                      <div style={{ fontSize: "2.25rem", marginBottom: "1rem" }} aria-hidden="true">{actionIcons[i]}</div>
+                      <h3 style={{ fontSize: "1.02rem", margin: "0 0 0.5rem 0" }}>{a.title}</h3>
+                      <p style={{ fontSize: "0.875rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.6, marginBottom: "1.25rem", flex: 1 }}>
+                        {a.desc}
+                      </p>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span
+                          style={{
+                            background: color + "15",
+                            color,
+                            borderRadius: "999px",
+                            padding: "0.2rem 0.7rem",
+                            fontSize: "0.7rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {a.tag}
+                        </span>
+                        <Link
+                          href={actionTargetHrefs[i] || "/learn"}
+                          style={{
+                            background: color,
+                            color: "white",
+                            textDecoration: "none",
+                            borderRadius: "999px",
+                            padding: "0.4rem 1rem",
+                            fontSize: "0.82rem",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {t.communityPage.startBtn}
+                        </Link>
+                      </div>
                     </div>
-                    <p style={{ fontSize: "0.875rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.6, marginBottom: "1.25rem" }}>{a.desc}</p>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{
-                        background: color + "15", color: color,
-                        borderRadius: "999px", padding: "0.2rem 0.7rem",
-                        fontSize: "0.7rem", fontWeight: 700,
-                      }}>{a.tag}</span>
-                      <button style={{
-                        background: color, color: "white", border: "none",
-                          borderRadius: "999px", padding: "0.4rem 1rem",
-                          fontSize: "0.82rem", fontWeight: 700, cursor: "pointer",
-                        }}>{t.communityPage.startBtn}</button>
-                    </div>
-                  </div>
                   );
                 })}
               </div>
@@ -347,61 +445,56 @@ export default function CommunityPage() {
           </section>
         )}
 
-        {/* ── STORIES TAB ─────────────────────────────────────────── */}
-        {activeTab === "stories" && (
-          <section className="section">
+        {/* GET INVOLVED TAB */}
+        {activeTab === "involved" && (
+          <section id="get-involved" className="section">
             <div className="container">
               <div style={{ textAlign: "center", marginBottom: "3rem" }}>
-                <h2>{t.communityPage.storiesTitle}</h2>
-                <p style={{ color: "rgb(var(--color-text-muted))", maxWidth: "520px", margin: "0.75rem auto 0" }}>
-                  {t.communityPage.storiesSub}
+                <h2>{ext.nav8.communitySub.getInvolved}</h2>
+                <p style={{ color: "rgb(var(--color-text-muted))", maxWidth: "600px", margin: "0.75rem auto 0" }}>
+                  Structured participation pathways for learners, schools, youth workers, civil society, and public institutions across Poland, Estonia, Czechia, Romania, and wider Europe.
                 </p>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem", maxWidth: "720px", margin: "0 auto" }}>
-                {t.communityPage.stories.map((s) => (
-                  <div key={s.name} style={{
-                    background: "white", border: "1px solid rgb(var(--color-border))",
-                    borderRadius: "var(--radius-lg)", padding: "2rem",
-                    borderLeft: "4px solid rgb(16,185,129)",
-                  }}>
-                    <div style={{ fontSize: "1.5rem", color: "rgb(16,185,129)", marginBottom: "1rem", lineHeight: 1 }}>"</div>
-                    <p style={{ fontSize: "1rem", lineHeight: 1.8, color: "rgb(var(--color-text))", marginBottom: "1.25rem", fontStyle: "italic" }}>{s.story}</p>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                      <div style={{
-                        width: 40, height: 40, borderRadius: "50%",
-                        background: "linear-gradient(135deg, rgb(16,185,129), rgb(0,80,60))",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        color: "white", fontWeight: 800, fontSize: "0.9rem",
-                      }}>{s.name[0]}</div>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>{s.name}</div>
-                        <div style={{ fontSize: "0.78rem", color: "rgb(var(--color-text-muted))" }}>{s.country}</div>
-                      </div>
-                    </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "1.5rem", marginBottom: "3rem" }}>
+                {participationPathways.map((p) => (
+                  <div key={p.group} className="card" style={{ padding: "1.75rem" }}>
+                    <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden="true">{p.icon}</div>
+                    <h3 style={{ fontSize: "1.05rem", marginBottom: "0.5rem" }}>{p.group}</h3>
+                    <p style={{ fontSize: "0.86rem", color: "rgb(var(--color-text-muted))", lineHeight: 1.6, margin: 0 }}>{p.desc}</p>
                   </div>
                 ))}
               </div>
 
-              {/* Submit story CTA */}
-              <div style={{ textAlign: "center", marginTop: "3rem" }}>
-                <div style={{
-                  background: "rgb(var(--color-surface-2))", border: "1px solid rgb(var(--color-border))",
-                  borderRadius: "var(--radius-lg)", padding: "2rem", maxWidth: "500px", margin: "0 auto",
-                }}>
-                  <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }}>✍️</div>
-                  <h3 style={{ marginBottom: "0.5rem" }}>{t.communityPage.shareTitle}</h3>
-                  <p style={{ fontSize: "0.875rem", color: "rgb(var(--color-text-muted))", marginBottom: "1.25rem", lineHeight: 1.6 }}>
-                    {t.communityPage.shareSub}
-                  </p>
-                  <Link href="/contact" className="btn btn-primary">{t.communityPage.shareBtn}</Link>
-                </div>
+              <div
+                style={{
+                  background: "rgb(var(--color-surface-2))",
+                  border: "1px solid rgb(var(--color-border))",
+                  borderRadius: "var(--radius-lg)",
+                  padding: "2.25rem",
+                  maxWidth: "680px",
+                  margin: "0 auto",
+                  textAlign: "center",
+                }}
+              >
+                <div style={{ fontSize: "2rem", marginBottom: "0.75rem" }} aria-hidden="true">🛡️</div>
+                <h3 style={{ marginBottom: "0.5rem" }}>Youth Ambassadors & Local Initiative Showcase</h3>
+                <p style={{ fontSize: "0.88rem", color: "rgb(var(--color-text-muted))", marginBottom: "1.5rem", lineHeight: 1.65 }}>
+                  Verified partner workshops and youth ambassador reflections will be published here strictly following consortium safeguarding review and documented consent. Unverified or fictional testimonials are never published.
+                </p>
+                <Link href="/educators#join" className="btn btn-primary">
+                  🏫 Register School / Youth Organisation
+                </Link>
               </div>
             </div>
           </section>
         )}
-
       </main>
       <Footer />
     </>
   );
+}
+
+export default function CommunityPage() {
+  return <CommunityView initialTab="pact" />;
 }

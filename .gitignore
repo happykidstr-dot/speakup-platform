@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Local Netlify folder
 .netlify
+
+# Runtime local CMS database snapshot (seeded automatically from lib/server/store.ts)
+/data/

@@ -1,10 +1,18 @@
-export type Locale = "en" | "pl" | "ro" | "cz" | "et";
+export type Locale = "en" | "pl" | "ro" | "cs" | "et";
+
+export function normalizeLocale(input?: string | null): Locale {
+  if (!input) return "en";
+  const clean = input.toLowerCase().trim();
+  if (clean === "cz" || clean === "cs") return "cs";
+  if (clean === "pl" || clean === "ro" || clean === "et" || clean === "en") return clean;
+  return "en";
+}
 
 export const localeNames: Record<Locale, string> = {
   en: "🇬🇧 EN",
   pl: "🇵🇱 PL",
   ro: "🇷🇴 RO",
-  cz: "🇨🇿 CZ",
+  cs: "🇨🇿 CS",
   et: "🇪🇪 ET",
 };
 
@@ -100,10 +108,10 @@ export const translations: Record<Locale, {
     nav: { about: "About Project", learn: "Learn", educators: "Educators", toolkit: "Toolkit & AI", community: "Community", news: "News & Events", startLearning: "Start Learning" },
     euBar: "Co-funded by the European Union – CERV Programme | Citizens, Equality, Rights & Values",
     hero: {
-      badge: "🇪🇺 CERV Project · EU-Funded Platform",
+      badge: "🇪🇺 CERV Project · EU Co-Funded Platform",
       line1: "Stand Up.", line2: "Speak Up.", line3: "Against Hate.",
-      desc: "A multilingual platform empowering young people and educators to recognise, respond to, and counter online hate speech — across 5 European countries.",
-      cta1: "🚀 Start Learning Free", cta2: "🤖 Explore AI Tool",
+      desc: "A multilingual platform empowering young people and educators to recognise, respond to, and counter online hate speech — across 4 European partner countries in 5 languages.",
+      cta1: "🚀 Explore Academy", cta2: "🤖 Explore AI Demo",
     },
     stats: { countries: "Countries", languages: "Languages", modules: "Learning Modules", months: "Month Project" },
     problem: {
@@ -130,7 +138,7 @@ export const translations: Record<Locale, {
       ],
     },
     moduleSection: { badge: "Learning Path", title: "6 Free Modules. 5 Languages.", sub: "Start your journey to becoming a confident digital citizen and anti-hate advocate.", cta: "📚 Start with Module 1 — Free" },
-    pact: { title: "Sign the Anti-Hate Pact", sub: "Join thousands of young people and educators across Europe committing to make online spaces safer and more respectful for everyone.", cta: "🤝 Sign the Pact" },
+    pact: { title: "Sign the Anti-Hate Pact", sub: "Join young people, educators, and organisations across Europe committing to make online spaces safer and more respectful for everyone.", cta: "🤝 View & Sign the Pact" },
     footer: {
       tagline: "Empowering young people and educators to recognise, respond to, and counter online hate speech.",
       eu: "Co-funded by the European Union", cerv: "CERV — Citizens, Equality, Rights and Values Programme", disclaimerTitle: "Disclaimer", disclaimer: "Co-funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Education and Culture Executive Agency (EACEA). Neither the European Union nor the granting authority can be held responsible for them.", copyright: "SpeakUP against Hate. All rights reserved.",
@@ -158,17 +166,17 @@ export const translations: Record<Locale, {
       beginBtn: "🚀 Begin Module 01", startBtn: "Start →",
     },
     aboutPage: {
-      badge: "🇪🇺 CERV Project · 2024–2026", title: "About SpeakUP against Hate", sub: "A 24-month transnational project funded by the European Union's CERV programme.",
+      badge: "🇪🇺 CERV Project · 2026–2028", title: "About SpeakUP against Hate", sub: "A 24-month transnational project (1 July 2026 – 30 June 2028) co-funded by the European Union's CERV programme.",
       problemLabel: "The Problem", problemTitle: "Online hate is growing. The tools to fight it are not.",
       problemDesc1: "Young people across Europe encounter online hate speech daily — on social media, in gaming communities, and in messaging apps. Yet most young people and educators lack the practical knowledge and tools to respond effectively.",
       problemDesc2: "Existing resources are often monolingual, adult-centred, or disconnected from the realities of digital culture. There is a clear gap between EU-level policy ambitions and grassroots capacity to act.",
       solutionLabel: "Our Solution", solutionTitle: "A multilingual platform built for real change.",
       solutionDesc: "SpeakUP against Hate builds a youth-friendly, educator-supported, AI-enhanced online platform that makes evidence-based anti-hate education accessible across 5 EU languages — for free.",
       problemPoints: ["Hate speech is normalised in many online spaces", "Youth lack evidence-based, age-appropriate tools", "Educators need practical classroom resources", "Most resources are English-only"],
-      solutionPoints: ["6 learning modules for youth (EN/PL/RO/CZ/ET)", "Educator resources, lesson plans, and workshop guides", "AI-supported hate speech awareness tool", "Community actions, Anti-Hate Pacts, micro-campaigns", "Policy briefs for European and national decision-makers"],
+      solutionPoints: ["6 learning modules for youth (EN/PL/RO/CS/ET)", "Educator resources, lesson plans, and workshop guides", "Responsible AI-supported hate speech awareness demo", "Community actions, Anti-Hate Pact, local workshops", "Evidence-based policy briefs for European and national stakeholders"],
       cervTitle: "Co-funded by the European Union",
-      cervDesc: "This project is funded under the CERV (Citizens, Equality, Rights and Values) Programme, Strand 2: Equality, Rights and Gender Equality. The CERV programme promotes and protects EU values, fundamental rights, and democratic participation.",
-      cervDisclaimer: "The content of this platform represents the views of the authors only and is their sole responsibility. The European Commission does not accept any responsibility for use that may be made of the information it contains.",
+      cervDesc: "SpeakUP against Hate (Project 101292799) is co-funded under the European Union's Citizens, Equality, Rights and Values (CERV) Programme (Call: CERV-2025-CHAR-LITI). The CERV programme protects and promotes Union rights and values as enshrined in the EU Treaties and the Charter of Fundamental Rights.",
+      cervDisclaimer: "Funded by the European Union. Views and opinions expressed are however those of the author(s) only and do not necessarily reflect those of the European Union or the European Education and Culture Executive Agency (EACEA). Neither the European Union nor the granting authority can be held responsible for them.",
       timelineLabel: "Project Timeline", timelineTitle: "24-Month Implementation Plan",
       timeline: [
         { phase: "Kick-off & Foundation", desc: "Project kick-off meeting, team formation, work plan finalisation, platform architecture design, initial target group research." },
@@ -311,7 +319,7 @@ export const translations: Record<Locale, {
     hero: {
       badge: "🇪🇺 Projekt CERV · Platforma finansowana przez UE",
       line1: "Stań po właściwej stronie.", line2: "Mów głośno.", line3: "Przeciw nienawiści.",
-      desc: "Wielojęzyczna platforma wspierająca młodych ludzi i nauczycieli w rozpoznawaniu mowy nienawiści w sieci, reagowaniu na nią i przeciwdziałaniu jej — w 5 krajach europejskich.",
+      desc: "Wielojęzyczna platforma wspierająca młodych ludzi i nauczycieli w rozpoznawaniu mowy nienawiści w sieci, reagowaniu na nią i przeciwdziałaniu jej — w 4 krajach partnerskich i 5 językach.",
       cta1: "🚀 Zacznij naukę bezpłatnie", cta2: "🤖 Odkryj narzędzie AI",
     },
     stats: { countries: "Kraje", languages: "Języki", modules: "Moduły edukacyjne", months: "Miesięczny projekt" },
@@ -367,7 +375,7 @@ export const translations: Record<Locale, {
       beginBtn: "🚀 Rozpocznij Moduł 01", startBtn: "Zacznij →",
     },
     aboutPage: {
-      badge: "🇪🇺 Projekt CERV · 2024–2026", title: "O projekcie SpeakUP against Hate", sub: "24-miesięczny projekt transnarodowy finansowany przez program CERV Unii Europejskiej.",
+      badge: "🇪🇺 Projekt CERV · 2026–2028", title: "O projekcie SpeakUP against Hate", sub: "24-miesięczny projekt transnarodowy finansowany przez program CERV Unii Europejskiej.",
       problemLabel: "Problem", problemTitle: "Nienawiść w sieci rośnie. Narzędzia do walki z nią — nie.",
       problemDesc1: "Młodzi ludzie w Europie codziennie napotykają mowę nienawiści w mediach społecznościowych, grach i komunikatorach. Większość nie posiada odpowiednich narzędzi, by skutecznie reagować.",
       problemDesc2: "Dostępne zasoby są często jednojęzyczne, nastawione na dorosłych lub oderwane od realiów kultury cyfrowej. Istnieje wyraźna luka między polityką UE a oddolną zdolnością do działania.",
@@ -520,7 +528,7 @@ export const translations: Record<Locale, {
     hero: {
       badge: "🇪🇺 Proiect CERV · Platformă finanțată de UE",
       line1: "Ridică-te.", line2: "Vorbește tare.", line3: "Împotriva urii.",
-      desc: "O platformă multilingvă care îi ajută pe tineri și educatori să recunoască, să răspundă și să contracareze discursul de ură online — în 5 țări europene.",
+      desc: "O platformă multilingvă care îi ajută pe tineri și educatori să recunoască, să răspundă și să contracareze discursul de ură online — în 4 țări partenere și 5 limbi.",
       cta1: "🚀 Începe să înveți gratuit", cta2: "🤖 Explorează instrumentul AI",
     },
     stats: { countries: "Țări", languages: "Limbi", modules: "Module de învățare", months: "Proiect de luni" },
@@ -576,7 +584,7 @@ export const translations: Record<Locale, {
       beginBtn: "🚀 Începeți Modulul 01", startBtn: "Start →",
     },
     aboutPage: {
-      badge: "🇪🇺 Proiect CERV · 2024–2026", title: "Despre SpeakUP against Hate", sub: "Un proiect transnational de 24 de luni finanțat de programul CERV al Uniunii Europene.",
+      badge: "🇪🇺 Proiect CERV · 2026–2028", title: "Despre SpeakUP against Hate", sub: "Un proiect transnational de 24 de luni finanțat de programul CERV al Uniunii Europene.",
       problemLabel: "Problema", problemTitle: "Ura online crește. Instrumentele pentru a o combate — nu.",
       problemDesc1: "Tinerii din Europa se confruntă zilnic cu discurs de ură pe rețelele de socializare, în comunitățile de gaming și aplicații de mesagerie.",
       problemDesc2: "Resursele existente sunt adesea monolingve, orientate spre adulți sau rupte de realitățile culturii digitale.",
@@ -722,14 +730,14 @@ export const translations: Record<Locale, {
     },
   },
 
-  cz: {
+  cs: {
     lang: "Čeština",
     nav: { about: "O projektu", learn: "Vzdělávání", educators: "Pedagogové", toolkit: "Nástroje a AI", community: "Komunita", news: "Zprávy a události", startLearning: "Začít vzdělávání" },
     euBar: "Spolufinancováno Evropskou unií – Program CERV | Občané, Rovnost, Práva a Hodnoty",
     hero: {
       badge: "🇪🇺 Projekt CERV · Platforma financovaná EU",
       line1: "Postav se.", line2: "Mluv nahlas.", line3: "Proti nenávisti.",
-      desc: "Vícejazyčná platforma, která pomáhá mladým lidem a pedagogům rozpoznávat nenávistné projevy online, reagovat na ně a čelit jim — v 5 evropských zemích.",
+      desc: "Vícejazyčná platforma, která pomáhá mladým lidem a pedagogům rozpoznávat nenávistné projevy online, reagovat na ně a čelit jim — ve 4 partnerských zemích a 5 jazycích.",
       cta1: "🚀 Začni se vzdělávat zdarma", cta2: "🤖 Prozkoumat nástroj AI",
     },
     stats: { countries: "Země", languages: "Jazyky", modules: "Vzdělávací moduly", months: "Měsíční projekt" },
@@ -785,7 +793,7 @@ export const translations: Record<Locale, {
       beginBtn: "🚀 Začít Modul 01", startBtn: "Začít →",
     },
     aboutPage: {
-      badge: "🇪🇺 Projekt CERV · 2024–2026", title: "O projektu SpeakUP against Hate", sub: "24měsíční nadnárodní projekt financovaný programem CERV Evropské unie.",
+      badge: "🇪🇺 Projekt CERV · 2026–2028", title: "O projektu SpeakUP against Hate", sub: "24měsíční nadnárodní projekt financovaný programem CERV Evropské unie.",
       problemLabel: "Problém", problemTitle: "Online nenávist roste. Nástroje pro boj s ní — ne.",
       problemDesc1: "Mladí lidé v Evropě se denně setkávají s nenávistnými projevy na sociálních sítích, v hernch komunitách a chatovacích aplikacích.",
       problemDesc2: "Dostupné zdroje jsou často jednojazyčné, orientované na dospělé nebo odtržené od realit digitální kultury.",
@@ -938,7 +946,7 @@ export const translations: Record<Locale, {
     hero: {
       badge: "🇪🇺 CERV projekt · EL-i rahastatav platvorm",
       line1: "Tõuse püsti.", line2: "Räägi.", line3: "Vihkamise vastu.",
-      desc: "Mitmekeelne platvorm, mis annab noortele ja õpetajatele vahendid veebis esineva vaenukõne äratundmiseks, sellele reageerimiseks ja sellega võitlemiseks — 5 Euroopa riigis.",
+      desc: "Mitmekeelne platvorm, mis annab noortele ja õpetajatele vahendid veebis esineva vaenukõne äratundmiseks, sellele reageerimiseks ja sellega võitlemiseks — 4 partnerriigis ja 5 keeles.",
       cta1: "🚀 Alusta õppimist tasuta", cta2: "🤖 Uuri AI-tööriista",
     },
     stats: { countries: "Riiki", languages: "Keelt", modules: "Õppemoodulit", months: "Kuune projekt" },
@@ -994,7 +1002,7 @@ export const translations: Record<Locale, {
       beginBtn: "🚀 Alusta Moodul 01", startBtn: "Alusta →",
     },
     aboutPage: {
-      badge: "🇪🇺 CERV projekt · 2024–2026", title: "SpeakUP against Hate projektist", sub: "24-kuuline riikidevaheline projekt, mida rahastab Euroopa Liidu CERV programm.",
+      badge: "🇪🇺 CERV projekt · 2026–2028", title: "SpeakUP against Hate projektist", sub: "24-kuuline riikidevaheline projekt, mida rahastab Euroopa Liidu CERV programm.",
       problemLabel: "Probleem", problemTitle: "Vaenukõne veebis kasvab. Selle vastu võitlemise vahendid ei kasva.",
       problemDesc1: "Euroopa noored kohtavad igapäevaselt vaenukõnet sotsiaalmeedias, mängukogukondades ja sõnumirakendustes.",
       problemDesc2: "Olemasolevad ressursid on sageli ühekeelsed, täiskasvanutele suunatud või digitaalkultuurist lahutatud.",

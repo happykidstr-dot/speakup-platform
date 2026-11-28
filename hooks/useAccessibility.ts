@@ -64,12 +64,12 @@ export function useAccessibility(opts?: UseAccessibilityOptions): UseAccessibili
   const p = opts?.storagePrefix ?? 'wk_a11y_';
 
   /* ── State ── */
-  const [fontSize, setFontSize]           = useState(13);
+  const [fontSize, setFontSize]           = useState(16);
   const [highContrast, setHighContrast]   = useState(false);
   const [calmMode, setCalmMode]           = useState(false);
   const [focusMode, setFocusMode]         = useState(false);
   const [magnifier, setMagnifier]         = useState(false);
-  const [lineSpacing, setLineSpacing]     = useState(1.85);
+  const [lineSpacing, setLineSpacing]     = useState(1.7);
   const [letterSpacing, setLetterSpacing] = useState(0);
   const [wordSpacing, setWordSpacing]     = useState(0);
   const [colorBlindMode, setColorBlindMode] = useState<ColorBlindMode>('none');
@@ -149,7 +149,7 @@ export function useAccessibility(opts?: UseAccessibilityOptions): UseAccessibili
   }, [p]);
 
   const cycleLineSpacing = useCallback(() => {
-    const vals = [1.5, 1.85, 2, 2.5];
+    const vals = [1.5, 1.7, 2, 2.5];
     setLineSpacing(prev => {
       const next = vals[(vals.indexOf(prev) + 1) % vals.length];
       localStorage.setItem(`${p}lineSpacing`, String(next));
@@ -215,8 +215,8 @@ export function useAccessibility(opts?: UseAccessibilityOptions): UseAccessibili
   }, [p]);
 
   const resetA11y = useCallback(() => {
-    setFontSize(13); setHighContrast(false); setCalmMode(false); setFocusMode(false); setMagnifier(false);
-    setLineSpacing(1.85); setLetterSpacing(0); setWordSpacing(0); setColorBlindMode('none');
+    setFontSize(16); setHighContrast(false); setCalmMode(false); setFocusMode(false); setMagnifier(false);
+    setLineSpacing(1.7); setLetterSpacing(0); setWordSpacing(0); setColorBlindMode('none');
     setDyslexiaFont(false); setReadingGuide(false); setThemeFilter('none'); setTtsSpeed(1);
     setGlossaryEnabled(false);
     [

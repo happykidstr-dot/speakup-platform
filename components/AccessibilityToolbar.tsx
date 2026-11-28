@@ -11,7 +11,7 @@ export interface ShortcutDef {
 }
 
 export interface AccessibilityToolbarProps extends UseAccessibilityReturn {
-  lang: 'en' | 'pl' | 'ro' | 'cz' | 'et';
+  lang: 'en' | 'pl' | 'ro' | 'cs' | 'et';
   extraShortcuts?: ShortcutDef[];
   tts?: UseTTSReturn;
   stt?: UseSTTReturn;
@@ -120,7 +120,7 @@ const A11Y_TEXTS: Record<string, Record<string, string>> = {
     night: "Noapte",
     keyboardShortcuts: "Scurtături Tastatură",
   },
-  cz: {
+  cs: {
     toolkit: "Nástroje Přístupnosti",
     typography: "Typografie a Rozestupy",
     fontSize: "Velikost Písma",
@@ -428,7 +428,7 @@ export function AccessibilityToolbar({
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#FFFFFF', letterSpacing: 0.5 }}>
                   {txt('toolkit')}
                 </div>
-                <div style={{ fontSize: 9, color: '#FFCC00', fontWeight: 600 }}>WCAG 2.1 AAA Compliant</div>
+                <div style={{ fontSize: 9, color: '#FFCC00', fontWeight: 600 }}>WCAG 2.2 AA Support Tools</div>
               </div>
             </div>
             <button
@@ -463,10 +463,10 @@ export function AccessibilityToolbar({
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
                 {[
-                  { label: txt('normal'), size: 13 },
-                  { label: txt('large'), size: 16 },
-                  { label: txt('xlarge'), size: 19 },
-                  { label: txt('xxlarge'), size: 22 },
+                  { label: txt('normal'), size: 16 },
+                  { label: txt('large'), size: 18 },
+                  { label: txt('xlarge'), size: 20 },
+                  { label: txt('xxlarge'), size: 24 },
                 ].map(({ label, size }) => {
                   const active = fontSize === size;
                   return (
@@ -491,7 +491,7 @@ export function AccessibilityToolbar({
             </div>
 
             {/* Spacing */}
-            <button onClick={cycleLineSpacing} style={cycBtnStyle(lineSpacing !== 1.85)}>
+            <button onClick={cycleLineSpacing} style={cycBtnStyle(lineSpacing !== 1.7)}>
               <span>📏 {txt('lineSpacing')}</span>
               <span style={{ fontSize: 9, opacity: 0.7 }}>{lineSpacing}x</span>
             </button>

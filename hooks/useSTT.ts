@@ -31,6 +31,7 @@ const LANG_MAP: Record<string, string> = {
   en: 'en-GB', // UK English
   pl: 'pl-PL',
   ro: 'ro-RO',
+  cs: 'cs-CZ',
   cz: 'cs-CZ',
   et: 'et-EE',
 };
